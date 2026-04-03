@@ -1,0 +1,8 @@
+uploads = []
+outputs = []
+
+[[generated]]
+id = "tYGttClfh8uz_miGGCz1s"
+uri = "file://artifacts/baseball-tracker/assets/images/icon.png"
+type = "image"
+title = "baseball app icon"

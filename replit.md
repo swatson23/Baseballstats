@@ -25,3 +25,18 @@ pnpm workspace monorepo using TypeScript. Each package manages its own dependenc
 - `pnpm --filter @workspace/api-server run dev` — run API server locally
 
 See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and package details.
+
+## Artifacts
+
+### Baseball Stat Tracker (`artifacts/baseball-tracker`)
+- **Type**: Expo mobile app
+- **Preview path**: `/`
+- **Description**: Mobile baseball at-bat tracker for live games
+- **Storage**: AsyncStorage (no backend required)
+- **Screens**:
+  - `app/(tabs)/index.tsx` — Tracker (Hit/Out/Walk buttons + live stats)
+  - `app/(tabs)/history.tsx` — History with season filter, delete, export, reset
+  - `app/(tabs)/stats.tsx` — Lifetime stats + per-season breakdown
+- **Context**: `context/AtBatContext.tsx` — global state with AsyncStorage persistence
+- **Components**: `ActionButton`, `StatCard`, `SeasonPicker`
+- **Colors**: Dark navy theme (`constants/colors.ts`)

@@ -1,0 +1,142 @@
+🎯 CORE FUNCTIONALITY
+
+The app must allow the user to track:
+	•	Number of at bats
+	•	Number of hits
+	•	Number of times on base
+	•	Lifetime batting average
+	•	Batting average by season
+
+⸻
+
+🧱 DATA MODEL
+
+Create a simple database (can use local storage or SQLite) with the following structure:
+
+Table: AtBats
+	•	id (unique identifier)
+	•	date (timestamp)
+	•	season (string, e.g. “2026 Spring”)
+	•	game (string, optional)
+	•	result (enum: “Hit”, “Out”, “Walk”)
+
+⸻
+
+🧠 BUSINESS LOGIC
+
+Implement the following rules:
+	•	A Hit counts as:
+	•	Hit = true
+	•	At Bat = true
+	•	On Base = true
+	•	An Out counts as:
+	•	Hit = false
+	•	At Bat = true
+	•	On Base = false
+	•	A Walk counts as:
+	•	Hit = false
+	•	At Bat = false
+	•	On Base = true
+
+⸻
+
+📊 CALCULATIONS
+
+The app must dynamically calculate:
+	•	Total Hits = count of results where result = “Hit”
+	•	Total At Bats = count where result = “Hit” or “Out”
+	•	Total On Base = count where result = “Hit” or “Walk”
+
+⸻
+
+Batting Average:
+
+Batting Average = Total Hits / Total At Bats
+	•	Handle divide-by-zero safely (show 0.000 if no at bats)
+
+⸻
+
+📱 USER INTERFACE
+
+The UI should be clean, mobile-first, and easy to use during a game.
+
+⸻
+
+🏟 Main Screen (Game Tracker)
+
+Display 3 large buttons:
+	•	“Hit” (green)
+	•	“Out” (red)
+	•	“Walk” (yellow)
+
+When tapped:
+	•	Instantly save a new AtBat record
+	•	Automatically set:
+	•	date = current timestamp
+	•	result = button selected
+	•	season = current active season (default to “2026 Spring”)
+
+No typing required.
+
+⸻
+
+📊 Stats Section
+
+Display:
+	•	Total Hits
+	•	Total At Bats
+	•	Total On Base
+	•	Batting Average (formatted to 3 decimal places, e.g. .333)
+
+⸻
+
+📜 History Section
+	•	Show list of all at bats
+	•	Display:
+	•	date
+	•	result
+	•	season
+	•	Allow simple sorting (newest first)
+
+⸻
+
+📅 Season Filter (Optional but preferred)
+	•	Allow user to filter stats by season
+	•	Show batting average per season
+
+⸻
+
+⚡ UX REQUIREMENTS
+	•	Must be extremely fast (1 tap per at bat)
+	•	No page reloads
+	•	Immediate stat updates after each tap
+	•	Optimized for phone screens
+
+⸻
+
+🛠 TECH REQUIREMENTS
+	•	Use React (preferred) or simple HTML/CSS/JS
+	•	Use local storage or SQLite for persistence
+	•	Keep code simple and readable
+	•	No authentication required
+
+⸻
+
+🎨 DESIGN
+	•	Minimal design
+	•	Large buttons for easy tapping
+	•	Clear stat display
+	•	Baseball-themed colors optional
+
+⸻
+
+🚀 BONUS FEATURES (IF POSSIBLE)
+	•	Reset stats button (with confirmation)
+	•	Export data (CSV or JSON)
+	•	Chart of batting average over time
+
+⸻
+
+🎯 GOAL
+
+The final app should feel like a simple stat tracker that a parent can use during a live baseball game with zero friction.
