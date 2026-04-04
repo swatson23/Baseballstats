@@ -5,6 +5,7 @@ import {
   FlatList,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -13,10 +14,15 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AtBat, useAtBats } from "@/context/AtBatContext";
 import { useColors } from "@/hooks/useColors";
 
-const RESULT_COLORS = {
+const RESULT_COLORS: Record<string, string> = {
   Hit: "#16a34a",
   Out: "#dc2626",
   Walk: "#d97706",
+};
+
+const CONTEXT_COLORS: Record<string, string> = {
+  Practice: "#d97706",
+  Game: "#16a34a",
 };
 
 function formatDate(iso: string): string {
@@ -36,23 +42,50 @@ function formatTime(iso: string): string {
   });
 }
 
-function AtBatRow({ item, onDelete }: { item: AtBat; onDelete: (id: string) => void }) {
+function AtBatRow({
+  item,
+  onDelete,
+}: {
+  item: AtBat;
+  onDelete: (id: string) => void;
+}) {
   const colors = useColors();
-  const resultColor = RESULT_COLORS[item.result];
+  const resultColor = RESULT_COLORS[item.result] ?? colors.mutedForeground;
+  const ctxColor = CONTEXT_COLORS[item.context] ?? colors.mutedForeground;
 
   return (
-    <View style={[styles.row, { backgroundColor: colors.card, borderColor: colors.border }]}>
+    <View
+      style={[
+        styles.row,
+        { backgroundColor: colors.card, borderColor: colors.border },
+      ]}
+    >
       <View
-        style={[styles.resultBadge, { backgroundColor: resultColor + "22" }]}
+        style={[
+          styles.resultBadge,
+          { backgroundColor: resultColor + "22" },
+        ]}
       >
         <Text style={[styles.resultText, { color: resultColor }]}>
           {item.result}
         </Text>
       </View>
       <View style={styles.rowMeta}>
-        <Text style={[styles.rowDate, { color: colors.foreground }]}>
-          {formatDate(item.date)}
-        </Text>
+        <View style={styles.rowTopLine}>
+          <Text style={[styles.rowDate, { color: colors.foreground }]}>
+            {formatDate(item.date)}
+          </Text>
+          <View
+            style={[
+              styles.ctxPill,
+              { backgroundColor: ctxColor + "22" },
+            ]}
+          >
+            <Text style={[styles.ctxText, { color: ctxColor }]}>
+              {item.context === "Practice" ? "⚙" : "🏟"} {item.context}
+            </Text>
+          </View>
+        </View>
         <Text style={[styles.rowTime, { color: colors.mutedForeground }]}>
           {formatTime(item.date)} · {item.season}
         </Text>
@@ -93,28 +126,26 @@ export default function HistoryScreen() {
   const handleReset = () => {
     Alert.alert(
       "Reset All Data",
-      "This will permanently delete all at-bats. This cannot be undone.",
+      "This will permanently delete all at-bats and game data. This cannot be undone.",
       [
         { text: "Cancel", style: "cancel" },
-        {
-          text: "Reset",
-          style: "destructive",
-          onPress: resetAll,
-        },
+        { text: "Reset", style: "destructive", onPress: resetAll },
       ]
     );
   };
 
   const handleExport = () => {
-    const header = "id,date,season,game,result";
+    const header = "id,date,season,game_id,context,result";
     const rows = atBats.map(
       (e) =>
-        `${e.id},${e.date},${JSON.stringify(e.season)},${e.game ?? ""},${e.result}`
+        `${e.id},${e.date},${JSON.stringify(e.season)},${e.game_id ?? ""},${e.context},${e.result}`
     );
     const csv = [header, ...rows].join("\n");
-    Alert.alert("Export Data", csv.slice(0, 500) + (csv.length > 500 ? "..." : ""), [
-      { text: "OK" },
-    ]);
+    Alert.alert(
+      "Export Data (CSV)",
+      csv.slice(0, 600) + (csv.length > 600 ? "\n..." : ""),
+      [{ text: "OK" }]
+    );
   };
 
   return (
@@ -130,16 +161,33 @@ export default function HistoryScreen() {
             History
           </Text>
           <View style={styles.topActions}>
-            <Pressable onPress={handleExport} style={styles.iconBtn} hitSlop={8}>
-              <Feather name="download" size={18} color={colors.mutedForeground} />
+            <Pressable
+              onPress={handleExport}
+              style={styles.iconBtn}
+              hitSlop={8}
+            >
+              <Feather
+                name="download"
+                size={18}
+                color={colors.mutedForeground}
+              />
             </Pressable>
-            <Pressable onPress={handleReset} style={styles.iconBtn} hitSlop={8}>
+            <Pressable
+              onPress={handleReset}
+              style={styles.iconBtn}
+              hitSlop={8}
+            >
               <Feather name="trash" size={18} color={colors.destructive} />
             </Pressable>
           </View>
         </View>
 
-        <View style={styles.filterRow}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.filterScroll}
+          contentContainerStyle={styles.filterRow}
+        >
           <Pressable
             onPress={() => setFilterSeason(null)}
             style={[
@@ -169,7 +217,9 @@ export default function HistoryScreen() {
           {seasons.map((s) => (
             <Pressable
               key={s}
-              onPress={() => setFilterSeason(s === filterSeason ? null : s)}
+              onPress={() =>
+                setFilterSeason(s === filterSeason ? null : s)
+              }
               style={[
                 styles.filterChip,
                 {
@@ -195,7 +245,7 @@ export default function HistoryScreen() {
               </Text>
             </Pressable>
           ))}
-        </View>
+        </ScrollView>
       </View>
 
       <FlatList
@@ -211,8 +261,14 @@ export default function HistoryScreen() {
         scrollEnabled={!!displayed.length}
         ListEmptyComponent={
           <View style={styles.empty}>
-            <Feather name="clipboard" size={36} color={colors.mutedForeground} />
-            <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>
+            <Feather
+              name="clipboard"
+              size={36}
+              color={colors.mutedForeground}
+            />
+            <Text
+              style={[styles.emptyText, { color: colors.mutedForeground }]}
+            >
               No at-bats recorded yet
             </Text>
           </View>
@@ -237,18 +293,10 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_700Bold",
     letterSpacing: -0.5,
   },
-  topActions: {
-    flexDirection: "row",
-    gap: 12,
-  },
-  iconBtn: {
-    padding: 4,
-  },
-  filterRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-  },
+  topActions: { flexDirection: "row", gap: 12 },
+  iconBtn: { padding: 4 },
+  filterScroll: { marginBottom: 4 },
+  filterRow: { flexDirection: "row", gap: 8 },
   filterChip: {
     paddingHorizontal: 14,
     paddingVertical: 6,
@@ -259,9 +307,7 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_500Medium",
     fontSize: 12,
   },
-  list: {
-    paddingTop: 12,
-  },
+  list: { paddingTop: 12 },
   row: {
     flexDirection: "row",
     alignItems: "center",
@@ -275,36 +321,30 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     paddingHorizontal: 10,
     paddingVertical: 5,
-    minWidth: 60,
+    minWidth: 55,
     alignItems: "center",
   },
-  resultText: {
-    fontFamily: "Inter_700Bold",
-    fontSize: 13,
+  resultText: { fontFamily: "Inter_700Bold", fontSize: 13 },
+  rowMeta: { flex: 1, gap: 3 },
+  rowTopLine: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
   },
-  rowMeta: {
-    flex: 1,
+  rowDate: { fontFamily: "Inter_500Medium", fontSize: 14 },
+  rowTime: { fontFamily: "Inter_400Regular", fontSize: 12 },
+  ctxPill: {
+    borderRadius: 6,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
   },
-  rowDate: {
-    fontFamily: "Inter_500Medium",
-    fontSize: 14,
-  },
-  rowTime: {
-    fontFamily: "Inter_400Regular",
-    fontSize: 12,
-    marginTop: 2,
-  },
-  deleteBtn: {
-    padding: 4,
-  },
+  ctxText: { fontFamily: "Inter_600SemiBold", fontSize: 11 },
+  deleteBtn: { padding: 4 },
   empty: {
     alignItems: "center",
     justifyContent: "center",
     paddingTop: 80,
     gap: 12,
   },
-  emptyText: {
-    fontFamily: "Inter_500Medium",
-    fontSize: 15,
-  },
+  emptyText: { fontFamily: "Inter_500Medium", fontSize: 15 },
 });
