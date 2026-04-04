@@ -1,0 +1,368 @@
+Build a mobile-friendly web app to track a baseball player’s hitting and base running performance over time. The app should be simple, fast, and optimized for use during live games and practices with one-tap inputs.
+
+⸻
+
+🎯 CORE FEATURES
+
+The app must allow the user to:
+
+Hitting Tracking
+	•	Track at bats
+	•	Track hits
+	•	Track hit type:
+	•	Single
+	•	Double
+	•	Triple
+	•	Home Run
+	•	Track times on base
+	•	Track batting average
+
+⸻
+
+Context Tracking
+	•	Distinguish between:
+	•	Practice
+	•	Game
+
+⸻
+
+Performance Comparison
+	•	Show batting stats separately for:
+	•	Practice
+	•	Games
+	•	Show improvement comparison between practice and games
+
+⸻
+
+Base Running
+	•	Track stolen bases per game
+	•	Aggregate stolen bases per season
+
+⸻
+
+🧱 DATA MODEL
+
+Use SQLite or local storage.
+
+⸻
+
+Table: AtBats
+
+Fields:
+	•	id (unique identifier)
+	•	date (timestamp)
+	•	season (string, e.g. “2026 Spring”)
+	•	game_id (string, optional)
+	•	context (enum: “Practice”, “Game”)
+	•	result (enum: “Hit”, “Out”, “Walk”)
+	•	hit_type (enum: “Single”, “Double”, “Triple”, “Home Run”, null if not a hit)
+
+⸻
+
+Table: Games
+
+Fields:
+	•	id (unique identifier)
+	•	date (timestamp)
+	•	season (string)
+	•	game_id (string)
+	•	stolen_bases (integer)
+
+⸻
+
+🧠 BUSINESS LOGIC
+
+⸻
+
+Hitting Rules
+	•	Hit:
+	•	counts as hit
+	•	counts as at bat
+	•	counts as on base
+	•	Out:
+	•	counts as at bat
+	•	not a hit
+	•	not on base
+	•	Walk:
+	•	not an at bat
+	•	counts as on base
+
+⸻
+
+Hit Type Rules
+	•	If result = “Hit”:
+	•	hit_type must be required
+	•	If result ≠ “Hit”:
+	•	hit_type must be null
+
+⸻
+
+📊 CALCULATIONS
+
+⸻
+
+Lifetime Totals
+	•	Total Hits
+	•	Total At Bats
+	•	Total On Base
+
+⸻
+
+Batting Average
+
+Batting Average = Hits / At Bats
+	•	Handle divide-by-zero (return 0.000)
+
+⸻
+
+Practice vs Game Stats
+
+Calculate separately:
+
+Practice:
+	•	Hits
+	•	At Bats
+	•	Batting Average
+
+Game:
+	•	Hits
+	•	At Bats
+	•	Batting Average
+
+⸻
+
+Improvement Metric
+	•	Difference = Game Avg − Practice Avg
+
+Display:
+	•	Positive → “Improving in games”
+	•	Negative → “Needs improvement in games”
+
+⸻
+
+Hit Breakdown (NEW)
+
+Track totals for:
+	•	Singles
+	•	Doubles
+	•	Triples
+	•	Home Runs
+
+Display:
+	•	Per season
+	•	Lifetime
+
+⸻
+
+🏃 STOLEN BASES
+
+⸻
+
+Per Game
+	•	Allow user to enter stolen bases per game
+
+⸻
+
+Season Rollup
+	•	Total stolen bases per season
+
+⸻
+
+📱 USER INTERFACE
+
+⸻
+
+🏟 Main Screen (Quick Entry)
+
+⸻
+
+Context Toggle
+	•	Practice / Game
+
+⸻
+
+At Bat Buttons
+
+Large buttons:
+	•	Hit
+	•	Out
+	•	Walk
+
+⸻
+
+If “Hit” is selected:
+
+Immediately prompt user to choose:
+	•	Single
+	•	Double
+	•	Triple
+	•	Home Run
+
+(Must be fast—tap-based, no typing)
+
+⸻
+
+Save Behavior
+
+On selection:
+	•	Save AtBat record with:
+	•	date = current timestamp
+	•	context = selected toggle
+	•	result
+	•	hit_type (if applicable)
+	•	season = default current season
+
+⸻
+
+🏃 Stolen Base Entry
+
+If context = Game:
+	•	Show:
+	•	“+ Stolen Base” button
+	•	Increment stolen bases for that game
+
+⸻
+
+📊 Stats Dashboard
+
+⸻
+
+Overall:
+	•	Total Hits
+	•	Total At Bats
+	•	Total On Base
+	•	Batting Average
+
+⸻
+
+Hit Breakdown:
+	•	Singles
+	•	Doubles
+	•	Triples
+	•	Home Runs
+
+⸻
+
+Practice Stats:
+	•	Hits
+	•	At Bats
+	•	Avg
+
+⸻
+
+Game Stats:
+	•	Hits
+	•	At Bats
+	•	Avg
+
+⸻
+
+Comparison:
+	•	Practice Avg vs Game Avg
+	•	Show difference + label
+
+⸻
+
+Stolen Bases:
+	•	Total for current season
+
+⸻
+
+📜 History Screen (IMPORTANT UPDATE)
+
+⸻
+
+Display list of all entries
+
+Each item shows:
+	•	Date
+	•	Result
+	•	Hit type (if applicable)
+	•	Context (Practice/Game)
+	•	Season
+
+⸻
+
+Editing Capability (REQUIRED)
+
+User must be able to:
+
+👉 Tap any history item
+→ Open detail view
+
+In detail view:
+	•	Edit ALL fields:
+	•	Result
+	•	Hit type
+	•	Context
+	•	Season
+	•	Date
+	•	Game ID
+
+⸻
+
+Editing Rules
+	•	If Result = Hit → require hit type
+	•	If Result ≠ Hit → clear hit type
+
+⸻
+
+Save Changes
+	•	Update record instantly
+	•	Recalculate all stats automatically
+
+⸻
+
+Delete Option
+	•	Allow deleting an entry (with confirmation)
+
+⸻
+
+📅 Season Filtering
+	•	Filter stats by season
+	•	Show:
+	•	Batting stats
+	•	Hit breakdown
+	•	Stolen bases
+
+⸻
+
+⚡ UX REQUIREMENTS
+	•	One-tap input during games
+	•	No typing required
+	•	Fast transitions
+	•	Immediate stat updates
+
+⸻
+
+🛠 TECH REQUIREMENTS
+	•	React (preferred)
+	•	Local storage or SQLite
+	•	Clean, modular code
+	•	No authentication required
+
+⸻
+
+🎨 DESIGN
+	•	Mobile-first
+	•	Large buttons
+	•	Clean stat cards
+	•	Minimal clutter
+
+⸻
+
+🚀 BONUS FEATURES
+	•	Charts (batting avg over time)
+	•	Slugging percentage (based on hit types)
+	•	Streak tracking
+	•	Export data
+
+⸻
+
+🎯 GOAL
+
+The app should allow a parent to:
+	•	Track performance live
+	•	Analyze hitting quality (not just hits)
+	•	Compare practice vs game performance
+	•	Track improvement over time

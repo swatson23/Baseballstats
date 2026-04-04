@@ -9,6 +9,7 @@ import React, {
 
 export type AtBatResult = "Hit" | "Out" | "Walk";
 export type AtBatContext = "Practice" | "Game";
+export type HitType = "Single" | "Double" | "Triple" | "Home Run";
 
 export interface AtBat {
   id: string;
@@ -17,6 +18,7 @@ export interface AtBat {
   game_id?: string;
   context: AtBatContext;
   result: AtBatResult;
+  hit_type?: HitType;
 }
 
 export interface GameEntry {
@@ -25,6 +27,13 @@ export interface GameEntry {
   season: string;
   game_id: string;
   stolen_bases: number;
+}
+
+export interface HitBreakdown {
+  singles: number;
+  doubles: number;
+  triples: number;
+  homeRuns: number;
 }
 
 export interface SeasonStats {
@@ -41,6 +50,8 @@ export interface SeasonStats {
   gameAvg: number;
   improvement: number;
   stolenBases: number;
+  hitBreakdown: HitBreakdown;
+  slugging: number;
 }
 
 interface AtBatContextValue {
@@ -52,7 +63,8 @@ interface AtBatContextValue {
   setCurrentContext: (c: AtBatContext) => void;
   currentGameId: string;
   seasons: string[];
-  addAtBat: (result: AtBatResult) => Promise<void>;
+  addAtBat: (result: AtBatResult, hit_type?: HitType) => Promise<void>;
+  updateAtBat: (id: string, updates: Partial<AtBat>) => Promise<void>;
   deleteAtBat: (id: string) => Promise<void>;
   resetAll: () => Promise<void>;
   getStats: (filterSeason?: string) => SeasonStats;
@@ -78,6 +90,14 @@ function generateId(): string {
   return Date.now().toString() + Math.random().toString(36).substr(2, 9);
 }
 
+function hitTypeToTotal(ht: HitType): number {
+  if (ht === "Single") return 1;
+  if (ht === "Double") return 2;
+  if (ht === "Triple") return 3;
+  if (ht === "Home Run") return 4;
+  return 0;
+}
+
 function computeStats(atBats: AtBat[], games: GameEntry[], season?: string): SeasonStats {
   const filtered = season ? atBats.filter((e) => e.season === season) : atBats;
   const filteredGames = season ? games.filter((g) => g.season === season) : games;
@@ -100,6 +120,20 @@ function computeStats(atBats: AtBat[], games: GameEntry[], season?: string): Sea
   const improvement = gameAvg - practiceAvg;
   const stolenBases = filteredGames.reduce((sum, g) => sum + g.stolen_bases, 0);
 
+  const hitEntries = filtered.filter((e) => e.result === "Hit");
+  const hitBreakdown: HitBreakdown = {
+    singles: hitEntries.filter((e) => e.hit_type === "Single").length,
+    doubles: hitEntries.filter((e) => e.hit_type === "Double").length,
+    triples: hitEntries.filter((e) => e.hit_type === "Triple").length,
+    homeRuns: hitEntries.filter((e) => e.hit_type === "Home Run").length,
+  };
+
+  const totalBases = hitEntries.reduce((sum, e) => {
+    if (e.hit_type) return sum + hitTypeToTotal(e.hit_type);
+    return sum + 1;
+  }, 0);
+  const slugging = abs > 0 ? totalBases / abs : 0;
+
   return {
     season: season ?? "All Time",
     hits,
@@ -114,6 +148,8 @@ function computeStats(atBats: AtBat[], games: GameEntry[], season?: string): Sea
     gameAvg,
     improvement,
     stolenBases,
+    hitBreakdown,
+    slugging,
   };
 }
 
@@ -173,7 +209,7 @@ export function AtBatProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const addAtBat = useCallback(
-    async (result: AtBatResult) => {
+    async (result: AtBatResult, hit_type?: HitType) => {
       const entry: AtBat = {
         id: generateId(),
         date: new Date().toISOString(),
@@ -181,12 +217,28 @@ export function AtBatProvider({ children }: { children: React.ReactNode }) {
         game_id: currentContext === "Game" ? currentGameId : undefined,
         context: currentContext,
         result,
+        hit_type: result === "Hit" ? hit_type : undefined,
       };
       const updated = [entry, ...atBats];
       setAtBats(updated);
       await persistAtBats(updated);
     },
     [atBats, currentSeason, currentContext, currentGameId, persistAtBats]
+  );
+
+  const updateAtBat = useCallback(
+    async (id: string, updates: Partial<AtBat>) => {
+      const sanitized = { ...updates };
+      if (sanitized.result && sanitized.result !== "Hit") {
+        sanitized.hit_type = undefined;
+      }
+      const updated = atBats.map((e) =>
+        e.id === id ? { ...e, ...sanitized } : e
+      );
+      setAtBats(updated);
+      await persistAtBats(updated);
+    },
+    [atBats, persistAtBats]
   );
 
   const deleteAtBat = useCallback(
@@ -204,7 +256,9 @@ export function AtBatProvider({ children }: { children: React.ReactNode }) {
     let updated: GameEntry[];
     if (existing) {
       updated = games.map((g) =>
-        g.game_id === currentGameId ? { ...g, stolen_bases: g.stolen_bases + 1 } : g
+        g.game_id === currentGameId
+          ? { ...g, stolen_bases: g.stolen_bases + 1 }
+          : g
       );
     } else {
       const newEntry: GameEntry = {
@@ -263,6 +317,7 @@ export function AtBatProvider({ children }: { children: React.ReactNode }) {
         currentGameId,
         seasons: uniqueSeasons,
         addAtBat,
+        updateAtBat,
         deleteAtBat,
         resetAll,
         getStats,
