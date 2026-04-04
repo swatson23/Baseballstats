@@ -36,22 +36,36 @@ export interface HitBreakdown {
   homeRuns: number;
 }
 
-export interface SeasonStats {
-  season: string;
+export interface ContextSlice {
   hits: number;
+  walks: number;
+  outs: number;
   atBats: number;
   onBase: number;
   avg: number;
-  practiceHits: number;
-  practiceAtBats: number;
-  practiceAvg: number;
-  gameHits: number;
-  gameAtBats: number;
-  gameAvg: number;
+  obp: number;
+  slugging: number;
+  hitBreakdown: HitBreakdown;
+}
+
+export interface SeasonStats {
+  season: string;
+  // overall
+  hits: number;
+  walks: number;
+  outs: number;
+  atBats: number;
+  onBase: number;
+  avg: number;
+  obp: number;
+  slugging: number;
+  hitBreakdown: HitBreakdown;
+  // context slices
+  practice: ContextSlice;
+  game: ContextSlice;
+  // comparison
   improvement: number;
   stolenBases: number;
-  hitBreakdown: HitBreakdown;
-  slugging: number;
 }
 
 interface AtBatContextValue {
@@ -90,37 +104,27 @@ function generateId(): string {
   return Date.now().toString() + Math.random().toString(36).substr(2, 9);
 }
 
-function hitTypeToTotal(ht: HitType): number {
+function hitTypeToBase(ht?: HitType): number {
   if (ht === "Single") return 1;
   if (ht === "Double") return 2;
   if (ht === "Triple") return 3;
   if (ht === "Home Run") return 4;
-  return 0;
+  return 1;
 }
 
-function computeStats(atBats: AtBat[], games: GameEntry[], season?: string): SeasonStats {
-  const filtered = season ? atBats.filter((e) => e.season === season) : atBats;
-  const filteredGames = season ? games.filter((g) => g.season === season) : games;
+function sliceStats(entries: AtBat[]): ContextSlice {
+  const hits = entries.filter((e) => e.result === "Hit").length;
+  const walks = entries.filter((e) => e.result === "Walk").length;
+  const outs = entries.filter((e) => e.result === "Out").length;
+  const atBats = hits + outs;
+  const onBase = hits + walks;
+  const avg = atBats > 0 ? hits / atBats : 0;
+  const obp = atBats + walks > 0 ? onBase / (atBats + walks) : 0;
 
-  const hits = filtered.filter((e) => e.result === "Hit").length;
-  const abs = filtered.filter((e) => e.result === "Hit" || e.result === "Out").length;
-  const onBase = filtered.filter((e) => e.result === "Hit" || e.result === "Walk").length;
-  const avg = abs > 0 ? hits / abs : 0;
+  const hitEntries = entries.filter((e) => e.result === "Hit");
+  const totalBases = hitEntries.reduce((s, e) => s + hitTypeToBase(e.hit_type), 0);
+  const slugging = atBats > 0 ? totalBases / atBats : 0;
 
-  const practice = filtered.filter((e) => e.context === "Practice");
-  const practiceHits = practice.filter((e) => e.result === "Hit").length;
-  const practiceAtBats = practice.filter((e) => e.result === "Hit" || e.result === "Out").length;
-  const practiceAvg = practiceAtBats > 0 ? practiceHits / practiceAtBats : 0;
-
-  const game = filtered.filter((e) => e.context === "Game");
-  const gameHits = game.filter((e) => e.result === "Hit").length;
-  const gameAtBats = game.filter((e) => e.result === "Hit" || e.result === "Out").length;
-  const gameAvg = gameAtBats > 0 ? gameHits / gameAtBats : 0;
-
-  const improvement = gameAvg - practiceAvg;
-  const stolenBases = filteredGames.reduce((sum, g) => sum + g.stolen_bases, 0);
-
-  const hitEntries = filtered.filter((e) => e.result === "Hit");
   const hitBreakdown: HitBreakdown = {
     singles: hitEntries.filter((e) => e.hit_type === "Single").length,
     doubles: hitEntries.filter((e) => e.hit_type === "Double").length,
@@ -128,28 +132,26 @@ function computeStats(atBats: AtBat[], games: GameEntry[], season?: string): Sea
     homeRuns: hitEntries.filter((e) => e.hit_type === "Home Run").length,
   };
 
-  const totalBases = hitEntries.reduce((sum, e) => {
-    if (e.hit_type) return sum + hitTypeToTotal(e.hit_type);
-    return sum + 1;
-  }, 0);
-  const slugging = abs > 0 ? totalBases / abs : 0;
+  return { hits, walks, outs, atBats, onBase, avg, obp, slugging, hitBreakdown };
+}
+
+function computeStats(atBats: AtBat[], games: GameEntry[], season?: string): SeasonStats {
+  const filtered = season ? atBats.filter((e) => e.season === season) : atBats;
+  const filteredGames = season ? games.filter((g) => g.season === season) : games;
+
+  const overall = sliceStats(filtered);
+  const practice = sliceStats(filtered.filter((e) => e.context === "Practice"));
+  const game = sliceStats(filtered.filter((e) => e.context === "Game"));
+  const improvement = game.avg - practice.avg;
+  const stolenBases = filteredGames.reduce((s, g) => s + g.stolen_bases, 0);
 
   return {
     season: season ?? "All Time",
-    hits,
-    atBats: abs,
-    onBase,
-    avg,
-    practiceHits,
-    practiceAtBats,
-    practiceAvg,
-    gameHits,
-    gameAtBats,
-    gameAvg,
+    ...overall,
+    practice,
+    game,
     improvement,
     stolenBases,
-    hitBreakdown,
-    slugging,
   };
 }
 

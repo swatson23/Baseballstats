@@ -43,7 +43,34 @@ function formatTime(iso: string): string {
   return d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 }
 
-function OptionChip<T extends string>({
+function toDateInput(iso: string): string {
+  const d = new Date(iso);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+function toTimeInput(iso: string): string {
+  const d = new Date(iso);
+  const h = String(d.getHours()).padStart(2, "0");
+  const min = String(d.getMinutes()).padStart(2, "0");
+  return `${h}:${min}`;
+}
+
+function parseDateTimeInput(dateStr: string, timeStr: string): string {
+  try {
+    const [y, m, day] = dateStr.split("-").map(Number);
+    const [h, min] = timeStr.split(":").map(Number);
+    const d = new Date(y, (m || 1) - 1, day || 1, h || 0, min || 0);
+    if (isNaN(d.getTime())) throw new Error("invalid");
+    return d.toISOString();
+  } catch {
+    return new Date().toISOString();
+  }
+}
+
+function OptionChip({
   label,
   active,
   color,
@@ -55,15 +82,20 @@ function OptionChip<T extends string>({
   onPress: () => void;
 }) {
   const colors = useColors();
-  const bg = active ? (color ?? colors.primary) : colors.card;
-  const border = active ? (color ?? colors.primary) : colors.border;
-  const textColor = active ? "#fff" : colors.mutedForeground;
   return (
     <Pressable
       onPress={onPress}
-      style={[styles.chip, { backgroundColor: bg, borderColor: border }]}
+      style={[
+        styles.chip,
+        {
+          backgroundColor: active ? (color ?? colors.primary) : colors.card,
+          borderColor: active ? (color ?? colors.primary) : colors.border,
+        },
+      ]}
     >
-      <Text style={[styles.chipText, { color: textColor }]}>{label}</Text>
+      <Text style={[styles.chipText, { color: active ? "#fff" : colors.mutedForeground }]}>
+        {label}
+      </Text>
     </Pressable>
   );
 }
@@ -86,19 +118,25 @@ function EditModal({
   const [context, setContext] = useState<AtBatContext>(item.context);
   const [season, setSeason] = useState(item.season);
   const [gameId, setGameId] = useState(item.game_id ?? "");
+  const [dateStr, setDateStr] = useState(toDateInput(item.date));
+  const [timeStr, setTimeStr] = useState(toTimeInput(item.date));
+  const [saving, setSaving] = useState(false);
 
   const handleSave = async () => {
     if (result === "Hit" && !hitType) {
       Alert.alert("Missing Hit Type", "Please select a hit type.");
       return;
     }
+    setSaving(true);
     await updateAtBat(item.id, {
       result,
       hit_type: result === "Hit" ? hitType : undefined,
       context,
       season,
       game_id: gameId.trim() || undefined,
+      date: parseDateTimeInput(dateStr, timeStr),
     });
+    setSaving(false);
     onClose();
   };
 
@@ -114,6 +152,12 @@ function EditModal({
         },
       },
     ]);
+  };
+
+  const handleSetNow = () => {
+    const now = new Date().toISOString();
+    setDateStr(toDateInput(now));
+    setTimeStr(toTimeInput(now));
   };
 
   const bottomPad = Platform.OS === "web" ? 24 : insets.bottom + 12;
@@ -136,19 +180,13 @@ function EditModal({
           keyboardShouldPersistTaps="handled"
         >
           <View style={styles.editHeaderRow}>
-            <Text style={[styles.editTitle, { color: colors.foreground }]}>
-              Edit At-Bat
-            </Text>
-            <View style={styles.editHeaderActions}>
-              <Pressable onPress={handleDelete} hitSlop={8} style={styles.editDeleteBtn}>
-                <Feather name="trash-2" size={18} color={colors.destructive} />
-              </Pressable>
-            </View>
+            <Text style={[styles.editTitle, { color: colors.foreground }]}>Edit At-Bat</Text>
+            <Pressable onPress={handleDelete} hitSlop={8} style={styles.editDeleteBtn}>
+              <Feather name="trash-2" size={18} color={colors.destructive} />
+            </Pressable>
           </View>
 
-          <Text style={[styles.editSectionLabel, { color: colors.mutedForeground }]}>
-            Result
-          </Text>
+          <Text style={[styles.editSectionLabel, { color: colors.mutedForeground }]}>Result</Text>
           <View style={styles.chipRow}>
             {(["Hit", "Out", "Walk"] as AtBatResult[]).map((r) => (
               <OptionChip
@@ -166,9 +204,7 @@ function EditModal({
 
           {result === "Hit" && (
             <>
-              <Text style={[styles.editSectionLabel, { color: colors.mutedForeground }]}>
-                Hit Type
-              </Text>
+              <Text style={[styles.editSectionLabel, { color: colors.mutedForeground }]}>Hit Type</Text>
               <View style={styles.chipRow}>
                 {(["Single", "Double", "Triple", "Home Run"] as HitType[]).map((ht) => (
                   <OptionChip
@@ -183,9 +219,7 @@ function EditModal({
             </>
           )}
 
-          <Text style={[styles.editSectionLabel, { color: colors.mutedForeground }]}>
-            Context
-          </Text>
+          <Text style={[styles.editSectionLabel, { color: colors.mutedForeground }]}>Context</Text>
           <View style={styles.chipRow}>
             {(["Practice", "Game"] as AtBatContext[]).map((c) => (
               <OptionChip
@@ -198,18 +232,45 @@ function EditModal({
             ))}
           </View>
 
-          <Text style={[styles.editSectionLabel, { color: colors.mutedForeground }]}>
-            Season
-          </Text>
+          <Text style={[styles.editSectionLabel, { color: colors.mutedForeground }]}>Season</Text>
           <View style={styles.chipRow}>
             {seasons.map((s) => (
-              <OptionChip
-                key={s}
-                label={s}
-                active={season === s}
-                onPress={() => setSeason(s)}
-              />
+              <OptionChip key={s} label={s} active={season === s} onPress={() => setSeason(s)} />
             ))}
+          </View>
+
+          <Text style={[styles.editSectionLabel, { color: colors.mutedForeground }]}>Date & Time</Text>
+          <View style={styles.dateRow}>
+            <TextInput
+              value={dateStr}
+              onChangeText={setDateStr}
+              placeholder="YYYY-MM-DD"
+              placeholderTextColor={colors.mutedForeground}
+              keyboardType="numbers-and-punctuation"
+              style={[
+                styles.textInput,
+                styles.dateInput,
+                { backgroundColor: colors.card, borderColor: colors.border, color: colors.foreground },
+              ]}
+            />
+            <TextInput
+              value={timeStr}
+              onChangeText={setTimeStr}
+              placeholder="HH:MM"
+              placeholderTextColor={colors.mutedForeground}
+              keyboardType="numbers-and-punctuation"
+              style={[
+                styles.textInput,
+                styles.timeInput,
+                { backgroundColor: colors.card, borderColor: colors.border, color: colors.foreground },
+              ]}
+            />
+            <Pressable
+              onPress={handleSetNow}
+              style={[styles.nowBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
+            >
+              <Text style={[styles.nowBtnText, { color: colors.mutedForeground }]}>Now</Text>
+            </Pressable>
           </View>
 
           <Text style={[styles.editSectionLabel, { color: colors.mutedForeground }]}>
@@ -222,17 +283,9 @@ function EditModal({
             placeholderTextColor={colors.mutedForeground}
             style={[
               styles.textInput,
-              {
-                backgroundColor: colors.card,
-                borderColor: colors.border,
-                color: colors.foreground,
-              },
+              { backgroundColor: colors.card, borderColor: colors.border, color: colors.foreground },
             ]}
           />
-
-          <Text style={[styles.editMeta, { color: colors.mutedForeground }]}>
-            Recorded: {formatDate(item.date)} at {formatTime(item.date)}
-          </Text>
         </ScrollView>
 
         <View style={[styles.editFooter, { borderTopColor: colors.border }]}>
@@ -240,15 +293,14 @@ function EditModal({
             onPress={onClose}
             style={[styles.footerBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
           >
-            <Text style={[styles.footerBtnText, { color: colors.mutedForeground }]}>
-              Cancel
-            </Text>
+            <Text style={[styles.footerBtnText, { color: colors.mutedForeground }]}>Cancel</Text>
           </Pressable>
           <Pressable
             onPress={handleSave}
-            style={[styles.footerBtn, styles.footerSaveBtn, { backgroundColor: colors.primary }]}
+            disabled={saving}
+            style={[styles.footerBtn, styles.footerSaveBtn, { backgroundColor: colors.primary, opacity: saving ? 0.7 : 1 }]}
           >
-            <Text style={[styles.footerBtnText, { color: "#fff" }]}>Save</Text>
+            <Text style={[styles.footerBtnText, { color: "#fff" }]}>{saving ? "Saving…" : "Save"}</Text>
           </Pressable>
         </View>
       </View>
@@ -256,13 +308,7 @@ function EditModal({
   );
 }
 
-function AtBatRow({
-  item,
-  onPress,
-}: {
-  item: AtBat;
-  onPress: () => void;
-}) {
+function AtBatRow({ item, onPress }: { item: AtBat; onPress: () => void }) {
   const colors = useColors();
   const resultColor = RESULT_COLORS[item.result] ?? colors.mutedForeground;
   const ctxColor = CONTEXT_COLORS[item.context] ?? colors.mutedForeground;
@@ -287,9 +333,7 @@ function AtBatRow({
       </View>
       <View style={styles.rowMeta}>
         <View style={styles.rowTopLine}>
-          <Text style={[styles.rowDate, { color: colors.foreground }]}>
-            {formatDate(item.date)}
-          </Text>
+          <Text style={[styles.rowDate, { color: colors.foreground }]}>{formatDate(item.date)}</Text>
           <View style={[styles.ctxPill, { backgroundColor: ctxColor + "22" }]}>
             <Text style={[styles.ctxText, { color: ctxColor }]}>
               {item.context === "Practice" ? "⚙" : "🏟"} {item.context}
@@ -312,10 +356,7 @@ export default function HistoryScreen() {
   const [filterSeason, setFilterSeason] = useState<string | null>(null);
   const [editingItem, setEditingItem] = useState<AtBat | null>(null);
 
-  const displayed = filterSeason
-    ? atBats.filter((e) => e.season === filterSeason)
-    : atBats;
-
+  const displayed = filterSeason ? atBats.filter((e) => e.season === filterSeason) : atBats;
   const topPad = Platform.OS === "web" ? 67 : insets.top;
   const bottomPad = Platform.OS === "web" ? 34 + 84 : insets.bottom + 80;
 
@@ -337,26 +378,16 @@ export default function HistoryScreen() {
         `${e.id},${e.date},${JSON.stringify(e.season)},${e.game_id ?? ""},${e.context},${e.result},${e.hit_type ?? ""}`
     );
     const csv = [header, ...rows].join("\n");
-    Alert.alert(
-      "Export Data (CSV)",
-      csv.slice(0, 600) + (csv.length > 600 ? "\n..." : ""),
-      [{ text: "OK" }]
-    );
+    Alert.alert("Export Data (CSV)", csv.slice(0, 600) + (csv.length > 600 ? "\n..." : ""), [{ text: "OK" }]);
   };
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       {editingItem && (
-        <EditModal
-          item={editingItem}
-          seasons={seasons}
-          onClose={() => setEditingItem(null)}
-        />
+        <EditModal item={editingItem} seasons={seasons} onClose={() => setEditingItem(null)} />
       )}
 
-      <View
-        style={[styles.headerArea, { paddingTop: topPad + 16, paddingHorizontal: 16 }]}
-      >
+      <View style={[styles.headerArea, { paddingTop: topPad + 16, paddingHorizontal: 16 }]}>
         <View style={styles.topRow}>
           <Text style={[styles.title, { color: colors.foreground }]}>History</Text>
           <View style={styles.topActions}>
@@ -456,15 +487,7 @@ const styles = StyleSheet.create({
   filterChip: { paddingHorizontal: 14, paddingVertical: 6, borderRadius: 20, borderWidth: 1 },
   filterChipText: { fontFamily: "Inter_500Medium", fontSize: 12 },
   list: { paddingTop: 12 },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    borderWidth: 1,
-    gap: 12,
-  },
+  row: { flexDirection: "row", alignItems: "center", borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, borderWidth: 1, gap: 12 },
   resultBadge: { borderRadius: 8, paddingHorizontal: 10, paddingVertical: 5, minWidth: 50, alignItems: "center" },
   resultText: { fontFamily: "Inter_700Bold", fontSize: 13 },
   hitTypeText: { fontFamily: "Inter_600SemiBold", fontSize: 11, marginTop: 1 },
@@ -478,28 +501,23 @@ const styles = StyleSheet.create({
   emptyText: { fontFamily: "Inter_500Medium", fontSize: 15 },
 
   editOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.65)" },
-  editSheet: {
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
-    borderTopLeftRadius: 22,
-    borderTopRightRadius: 22,
-    maxHeight: "90%",
-  },
+  editSheet: { position: "absolute", bottom: 0, left: 0, right: 0, borderTopLeftRadius: 22, borderTopRightRadius: 22, maxHeight: "90%" },
   editHandle: { width: 36, height: 4, borderRadius: 2, alignSelf: "center", marginTop: 12, marginBottom: 4 },
   editScroll: { flexGrow: 0 },
   editContent: { paddingHorizontal: 20, paddingBottom: 8 },
   editHeaderRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingTop: 12, marginBottom: 16 },
   editTitle: { fontFamily: "Inter_700Bold", fontSize: 20 },
-  editHeaderActions: { flexDirection: "row", gap: 12 },
   editDeleteBtn: { padding: 4 },
   editSectionLabel: { fontFamily: "Inter_500Medium", fontSize: 11, textTransform: "uppercase", letterSpacing: 0.8, marginBottom: 8, marginTop: 4 },
   chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 14 },
   chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, borderWidth: 1 },
   chipText: { fontFamily: "Inter_500Medium", fontSize: 13 },
-  textInput: { borderRadius: 10, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 10, fontFamily: "Inter_400Regular", fontSize: 14, marginBottom: 12 },
-  editMeta: { fontFamily: "Inter_400Regular", fontSize: 12, marginTop: 4, marginBottom: 8 },
+  dateRow: { flexDirection: "row", gap: 8, marginBottom: 14, alignItems: "center" },
+  textInput: { borderRadius: 10, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 10, fontFamily: "Inter_400Regular", fontSize: 14 },
+  dateInput: { flex: 2 },
+  timeInput: { flex: 1 },
+  nowBtn: { paddingHorizontal: 12, paddingVertical: 10, borderRadius: 10, borderWidth: 1, alignItems: "center" },
+  nowBtnText: { fontFamily: "Inter_500Medium", fontSize: 13 },
   editFooter: { flexDirection: "row", gap: 10, paddingHorizontal: 16, paddingTop: 12, borderTopWidth: 1 },
   footerBtn: { flex: 1, borderRadius: 12, paddingVertical: 14, alignItems: "center", borderWidth: 1 },
   footerSaveBtn: { borderWidth: 0 },

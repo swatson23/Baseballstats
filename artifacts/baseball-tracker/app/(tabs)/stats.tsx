@@ -1,59 +1,92 @@
 import { Feather } from "@expo/vector-icons";
 import React from "react";
-import { FlatList, Platform, StyleSheet, Text, View } from "react-native";
+import { FlatList, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { SeasonStats, useAtBats } from "@/context/AtBatContext";
+import { ContextSlice, SeasonStats, useAtBats } from "@/context/AtBatContext";
 import { useColors } from "@/hooks/useColors";
 
-function formatAvg(avg: number): string {
-  if (avg === 0) return ".000";
-  return avg.toFixed(3).replace("0.", ".");
+function fmt(n: number): string {
+  if (n === 0) return ".000";
+  return n.toFixed(3).replace("0.", ".");
 }
 
-function formatImprovement(
-  diff: number,
-  practiceAb: number,
-  gameAb: number
-): { label: string; color: string; value: string } {
-  if (practiceAb === 0 || gameAb === 0) {
-    return { label: "Not enough data", color: "#64748b", value: "—" };
-  }
-  if (diff > 0.005) {
-    return { label: "Improving in games", color: "#16a34a", value: "+" + formatAvg(diff) };
-  }
-  if (diff < -0.005) {
-    return { label: "Needs improvement in games", color: "#dc2626", value: formatAvg(diff) };
-  }
+function fmtPlus(n: number): string {
+  const s = fmt(Math.abs(n));
+  return n >= 0 ? "+" + s : "−" + s;
+}
+
+function improvement(diff: number, pAb: number, gAb: number): {
+  label: string;
+  color: string;
+  value: string;
+} {
+  if (pAb === 0 || gAb === 0) return { label: "Not enough data", color: "#64748b", value: "—" };
+  if (diff > 0.005) return { label: "Improving in games", color: "#16a34a", value: fmtPlus(diff) };
+  if (diff < -0.005) return { label: "Needs work in games", color: "#dc2626", value: fmtPlus(diff) };
   return { label: "Performing equally", color: "#d97706", value: "≈" };
 }
 
-function HitBreakdownRow({ s }: { s: SeasonStats }) {
+function StatPill({
+  label,
+  value,
+  accent,
+}: {
+  label: string;
+  value: string | number;
+  accent?: boolean;
+}) {
   const colors = useColors();
-  const items = [
-    { label: "1B", value: s.hitBreakdown.singles, color: colors.foreground },
-    { label: "2B", value: s.hitBreakdown.doubles, color: colors.avgHighlight },
-    { label: "3B", value: s.hitBreakdown.triples, color: colors.walk },
-    { label: "HR", value: s.hitBreakdown.homeRuns, color: "#f87171" },
-  ];
   return (
-    <View style={[styles.breakdownRow, { borderTopColor: colors.border }]}>
-      {items.map((item) => (
-        <View key={item.label} style={styles.breakdownItem}>
-          <Text style={[styles.breakdownNum, { color: item.color }]}>
-            {item.value}
-          </Text>
-          <Text style={[styles.breakdownLabel, { color: colors.mutedForeground }]}>
-            {item.label}
-          </Text>
+    <View style={styles.pill}>
+      <Text style={[styles.pillValue, { color: accent ? colors.avgHighlight : colors.foreground }]}>
+        {value}
+      </Text>
+      <Text style={[styles.pillLabel, { color: colors.mutedForeground }]}>{label}</Text>
+    </View>
+  );
+}
+
+function Divider() {
+  const colors = useColors();
+  return <View style={[styles.divider, { backgroundColor: colors.border }]} />;
+}
+
+function ContextSection({
+  label,
+  slice,
+  color,
+  bg,
+}: {
+  label: string;
+  slice: ContextSlice;
+  color: string;
+  bg: string;
+}) {
+  const colors = useColors();
+  return (
+    <View style={[styles.ctxSection, { backgroundColor: bg }]}>
+      <Text style={[styles.ctxSectionLabel, { color }]}>{label}</Text>
+      <View style={styles.ctxRow}>
+        <View style={styles.ctxCol}>
+          <Text style={[styles.ctxBig, { color: colors.foreground }]}>{fmt(slice.avg)}</Text>
+          <Text style={[styles.ctxSub, { color: colors.mutedForeground }]}>AVG</Text>
         </View>
-      ))}
-      <View style={[styles.breakdownDivider, { backgroundColor: colors.border }]} />
-      <View style={styles.breakdownItem}>
-        <Text style={[styles.breakdownNum, { color: colors.avgHighlight }]}>
-          {formatAvg(s.slugging)}
+        <View style={styles.ctxCol}>
+          <Text style={[styles.ctxBig, { color: colors.avgHighlight }]}>{fmt(slice.obp)}</Text>
+          <Text style={[styles.ctxSub, { color: colors.mutedForeground }]}>OBP</Text>
+        </View>
+        <View style={styles.ctxCol}>
+          <Text style={[styles.ctxBig, { color: "#f87171" }]}>{fmt(slice.slugging)}</Text>
+          <Text style={[styles.ctxSub, { color: colors.mutedForeground }]}>SLG</Text>
+        </View>
+      </View>
+      <View style={styles.ctxMiniRow}>
+        <Text style={[styles.ctxMini, { color: colors.mutedForeground }]}>
+          {slice.hits}H · {slice.walks}BB · {slice.outs}K · {slice.atBats}AB
         </Text>
-        <Text style={[styles.breakdownLabel, { color: colors.mutedForeground }]}>
-          SLG
+        <Text style={[styles.ctxMini, { color: colors.mutedForeground }]}>
+          1B:{slice.hitBreakdown.singles} 2B:{slice.hitBreakdown.doubles}{" "}
+          3B:{slice.hitBreakdown.triples} HR:{slice.hitBreakdown.homeRuns}
         </Text>
       </View>
     </View>
@@ -62,60 +95,65 @@ function HitBreakdownRow({ s }: { s: SeasonStats }) {
 
 function SeasonCard({ s }: { s: SeasonStats }) {
   const colors = useColors();
-  const imp = formatImprovement(s.improvement, s.practiceAtBats, s.gameAtBats);
+  const imp = improvement(s.improvement, s.practice.atBats, s.game.atBats);
 
   return (
-    <View
-      style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}
-    >
+    <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
       <View style={styles.cardHeader}>
         <Text style={[styles.seasonName, { color: colors.foreground }]}>{s.season}</Text>
-        <Text style={[styles.avgBig, { color: colors.avgHighlight }]}>{formatAvg(s.avg)}</Text>
-      </View>
-
-      <View style={styles.cardRow}>
-        <View style={styles.miniCol}>
-          <Text style={[styles.miniValue, { color: colors.foreground }]}>{s.hits}</Text>
-          <Text style={[styles.miniLabel, { color: colors.mutedForeground }]}>Hits</Text>
-        </View>
-        <View style={[styles.divider, { backgroundColor: colors.border }]} />
-        <View style={styles.miniCol}>
-          <Text style={[styles.miniValue, { color: colors.foreground }]}>{s.atBats}</Text>
-          <Text style={[styles.miniLabel, { color: colors.mutedForeground }]}>AB</Text>
-        </View>
-        <View style={[styles.divider, { backgroundColor: colors.border }]} />
-        <View style={styles.miniCol}>
-          <Text style={[styles.miniValue, { color: colors.foreground }]}>{s.onBase}</Text>
-          <Text style={[styles.miniLabel, { color: colors.mutedForeground }]}>OB</Text>
-        </View>
-        {s.stolenBases > 0 && (
-          <>
-            <View style={[styles.divider, { backgroundColor: colors.border }]} />
-            <View style={styles.miniCol}>
-              <Text style={[styles.miniValue, { color: colors.avgHighlight }]}>{s.stolenBases}</Text>
-              <Text style={[styles.miniLabel, { color: colors.mutedForeground }]}>SB</Text>
+        <View style={styles.cardHeaderRight}>
+          {s.stolenBases > 0 && (
+            <View style={[styles.sbBadge, { backgroundColor: colors.avgHighlight + "22" }]}>
+              <Text style={[styles.sbBadgeText, { color: colors.avgHighlight }]}>
+                {s.stolenBases} SB
+              </Text>
             </View>
-          </>
-        )}
+          )}
+          <Text style={[styles.avgBig, { color: colors.avgHighlight }]}>{fmt(s.avg)}</Text>
+        </View>
       </View>
 
-      <HitBreakdownRow s={s} />
+      <View style={styles.tripleRow}>
+        <StatPill label="OBP" value={fmt(s.obp)} accent />
+        <Divider />
+        <StatPill label="SLG" value={fmt(s.slugging)} />
+        <Divider />
+        <StatPill label="Hits" value={s.hits} />
+        <Divider />
+        <StatPill label="AB" value={s.atBats} />
+        <Divider />
+        <StatPill label="BB" value={s.walks} />
+        <Divider />
+        <StatPill label="Outs" value={s.outs} />
+      </View>
 
-      <View style={[styles.contextRow, { borderTopColor: colors.border }]}>
-        <View style={[styles.contextBlock, { backgroundColor: colors.walk + "22" }]}>
-          <Text style={[styles.contextLabel, { color: colors.walk }]}>⚙ Practice</Text>
-          <Text style={[styles.contextAvg, { color: colors.foreground }]}>{formatAvg(s.practiceAvg)}</Text>
-          <Text style={[styles.contextSub, { color: colors.mutedForeground }]}>
-            {s.practiceHits}H / {s.practiceAtBats}AB
-          </Text>
-        </View>
-        <View style={[styles.contextBlock, { backgroundColor: colors.hit + "22" }]}>
-          <Text style={[styles.contextLabel, { color: colors.hit }]}>🏟 Game</Text>
-          <Text style={[styles.contextAvg, { color: colors.foreground }]}>{formatAvg(s.gameAvg)}</Text>
-          <Text style={[styles.contextSub, { color: colors.mutedForeground }]}>
-            {s.gameHits}H / {s.gameAtBats}AB
-          </Text>
-        </View>
+      <View style={[styles.breakdownRow, { borderTopColor: colors.border }]}>
+        {[
+          { label: "1B", val: s.hitBreakdown.singles, color: colors.foreground },
+          { label: "2B", val: s.hitBreakdown.doubles, color: colors.avgHighlight },
+          { label: "3B", val: s.hitBreakdown.triples, color: colors.walk },
+          { label: "HR", val: s.hitBreakdown.homeRuns, color: "#f87171" },
+        ].map((item) => (
+          <View key={item.label} style={styles.breakdownItem}>
+            <Text style={[styles.breakdownNum, { color: item.color }]}>{item.val}</Text>
+            <Text style={[styles.breakdownLabel, { color: colors.mutedForeground }]}>{item.label}</Text>
+          </View>
+        ))}
+      </View>
+
+      <View style={[styles.ctxContainer, { borderTopColor: colors.border }]}>
+        <ContextSection
+          label="⚙ Practice"
+          slice={s.practice}
+          color={colors.walk}
+          bg={colors.walk + "18"}
+        />
+        <ContextSection
+          label="🏟 Game"
+          slice={s.game}
+          color={colors.hit}
+          bg={colors.hit + "18"}
+        />
       </View>
 
       <View
@@ -136,11 +174,7 @@ export default function StatsScreen() {
   const insets = useSafeAreaInsets();
   const { allSeasonStats, getStats, games } = useAtBats();
   const lifetime = getStats();
-  const lifetimeImp = formatImprovement(
-    lifetime.improvement,
-    lifetime.practiceAtBats,
-    lifetime.gameAtBats
-  );
+  const lifetimeImp = improvement(lifetime.improvement, lifetime.practice.atBats, lifetime.game.atBats);
   const topPad = Platform.OS === "web" ? 67 : insets.top;
   const bottomPad = Platform.OS === "web" ? 34 + 84 : insets.bottom + 80;
   const totalSB = games.reduce((s, g) => s + g.stolen_bases, 0);
@@ -151,7 +185,7 @@ export default function StatsScreen() {
         data={allSeasonStats}
         keyExtractor={(item) => item.season}
         renderItem={({ item }) => <SeasonCard s={item} />}
-        ItemSeparatorComponent={() => <View style={{ height: 12 }} />}
+        ItemSeparatorComponent={() => <View style={{ height: 14 }} />}
         contentContainerStyle={[
           styles.list,
           { paddingTop: topPad + 16, paddingBottom: bottomPad, paddingHorizontal: 16 },
@@ -161,41 +195,19 @@ export default function StatsScreen() {
             <Text style={[styles.title, { color: colors.foreground }]}>Stats</Text>
 
             <View style={[styles.lifetimeCard, { backgroundColor: colors.primary }]}>
-              <Text style={[styles.lifetimeLabel, { color: "rgba(255,255,255,0.65)" }]}>
-                Lifetime Batting Average
+              <Text style={[styles.lifetimeLabel, { color: "rgba(255,255,255,0.6)" }]}>
+                Lifetime · All Time
               </Text>
-              <Text style={[styles.lifetimeAvg, { color: "#fff" }]}>
-                {formatAvg(lifetime.avg)}
-              </Text>
+              <Text style={[styles.lifetimeAvg, { color: "#fff" }]}>{fmt(lifetime.avg)}</Text>
 
-              <View style={styles.lifetimeRow}>
-                <View style={styles.lifetimeStat}>
-                  <Text style={styles.lifetimeStatNum}>{lifetime.hits}</Text>
-                  <Text style={styles.lifetimeStatLabel}>Hits</Text>
-                </View>
-                <View style={styles.lifetimeStat}>
-                  <Text style={styles.lifetimeStatNum}>{lifetime.atBats}</Text>
-                  <Text style={styles.lifetimeStatLabel}>At Bats</Text>
-                </View>
-                <View style={styles.lifetimeStat}>
-                  <Text style={styles.lifetimeStatNum}>{lifetime.onBase}</Text>
-                  <Text style={styles.lifetimeStatLabel}>On Base</Text>
-                </View>
-                <View style={styles.lifetimeStat}>
-                  <Text style={styles.lifetimeStatNum}>{totalSB}</Text>
-                  <Text style={styles.lifetimeStatLabel}>SB</Text>
-                </View>
-              </View>
-
-              <View style={[styles.lifetimeHitRow, { backgroundColor: "rgba(0,0,0,0.2)", borderRadius: 10 }]}>
+              <View style={styles.lifetimePillRow}>
                 {[
-                  { label: "1B", val: lifetime.hitBreakdown.singles },
-                  { label: "2B", val: lifetime.hitBreakdown.doubles },
-                  { label: "3B", val: lifetime.hitBreakdown.triples },
-                  { label: "HR", val: lifetime.hitBreakdown.homeRuns },
-                  { label: "SLG", val: formatAvg(lifetime.slugging) },
-                ].map((item, i) => (
-                  <View key={item.label} style={styles.lifetimeStat}>
+                  { label: "OBP", val: fmt(lifetime.obp) },
+                  { label: "SLG", val: fmt(lifetime.slugging) },
+                  { label: "Hits", val: lifetime.hits },
+                  { label: "AB", val: lifetime.atBats },
+                ].map((item) => (
+                  <View key={item.label} style={styles.lifetimePill}>
                     <Text style={{ color: "#fff", fontFamily: "Inter_700Bold", fontSize: 18 }}>
                       {item.val}
                     </Text>
@@ -206,37 +218,73 @@ export default function StatsScreen() {
                 ))}
               </View>
 
+              <View style={[styles.lifetimePillRow, { marginBottom: 12 }]}>
+                {[
+                  { label: "BB", val: lifetime.walks },
+                  { label: "Outs", val: lifetime.outs },
+                  { label: "SB", val: totalSB },
+                  { label: "On Base", val: lifetime.onBase },
+                ].map((item) => (
+                  <View key={item.label} style={styles.lifetimePill}>
+                    <Text style={{ color: "#fff", fontFamily: "Inter_700Bold", fontSize: 18 }}>
+                      {item.val}
+                    </Text>
+                    <Text style={{ color: "rgba(255,255,255,0.55)", fontFamily: "Inter_500Medium", fontSize: 10 }}>
+                      {item.label}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+
+              <View style={[styles.lifetimeHitRow, { backgroundColor: "rgba(0,0,0,0.2)" }]}>
+                {[
+                  { label: "1B", val: lifetime.hitBreakdown.singles },
+                  { label: "2B", val: lifetime.hitBreakdown.doubles },
+                  { label: "3B", val: lifetime.hitBreakdown.triples },
+                  { label: "HR", val: lifetime.hitBreakdown.homeRuns },
+                ].map((item) => (
+                  <View key={item.label} style={styles.lifetimePill}>
+                    <Text style={{ color: "#fff", fontFamily: "Inter_700Bold", fontSize: 16 }}>
+                      {item.val}
+                    </Text>
+                    <Text style={{ color: "rgba(255,255,255,0.5)", fontFamily: "Inter_500Medium", fontSize: 10 }}>
+                      {item.label}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+
               <View style={[styles.lifetimeImp, { backgroundColor: "rgba(0,0,0,0.2)" }]}>
-                <Text style={{ color: "#fff", fontFamily: "Inter_700Bold", fontSize: 15 }}>
+                <Text style={{ color: "#fff", fontFamily: "Inter_700Bold", fontSize: 14 }}>
                   {lifetimeImp.value}
                 </Text>
-                <Text style={{ color: "rgba(255,255,255,0.75)", fontFamily: "Inter_500Medium", fontSize: 13 }}>
+                <Text style={{ color: "rgba(255,255,255,0.7)", fontFamily: "Inter_500Medium", fontSize: 13 }}>
                   {lifetimeImp.label}
                 </Text>
               </View>
 
-              <View style={styles.lifetimeContextRow}>
-                <View style={styles.lifetimeContextBlock}>
-                  <Text style={{ color: "rgba(255,255,255,0.65)", fontFamily: "Inter_500Medium", fontSize: 11, marginBottom: 2 }}>
+              <View style={styles.lifetimeCtxRow}>
+                <View style={styles.lifetimeCtxBlock}>
+                  <Text style={{ color: "rgba(255,255,255,0.6)", fontFamily: "Inter_500Medium", fontSize: 11, marginBottom: 2 }}>
                     ⚙ PRACTICE
                   </Text>
                   <Text style={{ color: "#fff", fontFamily: "Inter_700Bold", fontSize: 20 }}>
-                    {formatAvg(lifetime.practiceAvg)}
+                    {fmt(lifetime.practice.avg)}
                   </Text>
                   <Text style={{ color: "rgba(255,255,255,0.5)", fontFamily: "Inter_400Regular", fontSize: 12 }}>
-                    {lifetime.practiceHits}H / {lifetime.practiceAtBats}AB
+                    OBP {fmt(lifetime.practice.obp)} · SLG {fmt(lifetime.practice.slugging)}
                   </Text>
                 </View>
-                <View style={[styles.contextDivider, { backgroundColor: "rgba(255,255,255,0.2)" }]} />
-                <View style={styles.lifetimeContextBlock}>
-                  <Text style={{ color: "rgba(255,255,255,0.65)", fontFamily: "Inter_500Medium", fontSize: 11, marginBottom: 2 }}>
+                <View style={[styles.lifetimeCtxDivider, { backgroundColor: "rgba(255,255,255,0.2)" }]} />
+                <View style={styles.lifetimeCtxBlock}>
+                  <Text style={{ color: "rgba(255,255,255,0.6)", fontFamily: "Inter_500Medium", fontSize: 11, marginBottom: 2 }}>
                     🏟 GAME
                   </Text>
                   <Text style={{ color: "#fff", fontFamily: "Inter_700Bold", fontSize: 20 }}>
-                    {formatAvg(lifetime.gameAvg)}
+                    {fmt(lifetime.game.avg)}
                   </Text>
                   <Text style={{ color: "rgba(255,255,255,0.5)", fontFamily: "Inter_400Regular", fontSize: 12 }}>
-                    {lifetime.gameHits}H / {lifetime.gameAtBats}AB
+                    OBP {fmt(lifetime.game.obp)} · SLG {fmt(lifetime.game.slugging)}
                   </Text>
                 </View>
               </View>
@@ -269,36 +317,40 @@ const styles = StyleSheet.create({
   lifetimeCard: { borderRadius: 18, padding: 20, marginBottom: 24 },
   lifetimeLabel: { fontFamily: "Inter_500Medium", fontSize: 11, textTransform: "uppercase", letterSpacing: 0.8, marginBottom: 4 },
   lifetimeAvg: { fontFamily: "Inter_700Bold", fontSize: 52, letterSpacing: -2, marginBottom: 14 },
-  lifetimeRow: { flexDirection: "row", marginBottom: 12 },
-  lifetimeStat: { flex: 1, alignItems: "center" },
-  lifetimeStatNum: { fontFamily: "Inter_700Bold", fontSize: 20, color: "#fff", letterSpacing: -0.5 },
-  lifetimeStatLabel: { fontFamily: "Inter_400Regular", fontSize: 11, color: "rgba(255,255,255,0.55)", marginTop: 2 },
-  lifetimeHitRow: { flexDirection: "row", paddingVertical: 10, paddingHorizontal: 4, marginBottom: 12 },
+  lifetimePillRow: { flexDirection: "row", marginBottom: 8 },
+  lifetimePill: { flex: 1, alignItems: "center" },
+  lifetimeHitRow: { flexDirection: "row", paddingVertical: 10, borderRadius: 10, marginBottom: 12 },
   lifetimeImp: { flexDirection: "row", alignItems: "center", gap: 8, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, marginBottom: 14 },
-  lifetimeContextRow: { flexDirection: "row" },
-  lifetimeContextBlock: { flex: 1, alignItems: "center" },
-  contextDivider: { width: 1, alignSelf: "stretch", marginHorizontal: 4 },
+  lifetimeCtxRow: { flexDirection: "row" },
+  lifetimeCtxBlock: { flex: 1, alignItems: "center" },
+  lifetimeCtxDivider: { width: 1, alignSelf: "stretch", marginHorizontal: 4 },
   sectionLabel: { fontFamily: "Inter_500Medium", fontSize: 11, textTransform: "uppercase", letterSpacing: 1, marginBottom: 12 },
   card: { borderRadius: 14, borderWidth: 1, overflow: "hidden" },
-  cardHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 16, paddingTop: 14, paddingBottom: 12 },
+  cardHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 16, paddingTop: 14, paddingBottom: 10 },
+  cardHeaderRight: { flexDirection: "row", alignItems: "center", gap: 8 },
   seasonName: { fontFamily: "Inter_600SemiBold", fontSize: 16 },
   avgBig: { fontFamily: "Inter_700Bold", fontSize: 26, letterSpacing: -0.5 },
-  cardRow: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingBottom: 12 },
-  miniCol: { flex: 1, alignItems: "center" },
-  miniValue: { fontFamily: "Inter_700Bold", fontSize: 20 },
-  miniLabel: { fontFamily: "Inter_500Medium", fontSize: 11, marginTop: 2 },
-  divider: { width: 1, height: 30, marginHorizontal: 4 },
-  breakdownRow: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 10, borderTopWidth: 1 },
+  sbBadge: { borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 },
+  sbBadgeText: { fontFamily: "Inter_600SemiBold", fontSize: 12 },
+  tripleRow: { flexDirection: "row", alignItems: "center", paddingHorizontal: 12, paddingBottom: 10 },
+  pill: { flex: 1, alignItems: "center" },
+  pillValue: { fontFamily: "Inter_700Bold", fontSize: 16 },
+  pillLabel: { fontFamily: "Inter_500Medium", fontSize: 10, marginTop: 1, textTransform: "uppercase" },
+  divider: { width: 1, height: 26, marginHorizontal: 2 },
+  breakdownRow: { flexDirection: "row", borderTopWidth: 1, paddingVertical: 10, paddingHorizontal: 12 },
   breakdownItem: { flex: 1, alignItems: "center" },
-  breakdownNum: { fontFamily: "Inter_700Bold", fontSize: 17 },
+  breakdownNum: { fontFamily: "Inter_700Bold", fontSize: 18 },
   breakdownLabel: { fontFamily: "Inter_500Medium", fontSize: 10, marginTop: 2, textTransform: "uppercase" },
-  breakdownDivider: { width: 1, height: 24, marginHorizontal: 2 },
-  contextRow: { flexDirection: "row", gap: 10, paddingHorizontal: 12, paddingBottom: 12, borderTopWidth: 1, paddingTop: 12 },
-  contextBlock: { flex: 1, borderRadius: 10, padding: 10, alignItems: "center" },
-  contextLabel: { fontFamily: "Inter_600SemiBold", fontSize: 11, marginBottom: 4 },
-  contextAvg: { fontFamily: "Inter_700Bold", fontSize: 20, letterSpacing: -0.5 },
-  contextSub: { fontFamily: "Inter_400Regular", fontSize: 11, marginTop: 2 },
-  impRow: { flexDirection: "row", alignItems: "center", gap: 8, marginHorizontal: 12, marginBottom: 12, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, borderWidth: 1 },
+  ctxContainer: { flexDirection: "row", gap: 0, borderTopWidth: 1 },
+  ctxSection: { flex: 1, padding: 12 },
+  ctxSectionLabel: { fontFamily: "Inter_600SemiBold", fontSize: 11, marginBottom: 8 },
+  ctxRow: { flexDirection: "row", marginBottom: 6 },
+  ctxCol: { flex: 1, alignItems: "center" },
+  ctxBig: { fontFamily: "Inter_700Bold", fontSize: 18, letterSpacing: -0.3 },
+  ctxSub: { fontFamily: "Inter_500Medium", fontSize: 10, marginTop: 1 },
+  ctxMiniRow: { gap: 2 },
+  ctxMini: { fontFamily: "Inter_400Regular", fontSize: 11 },
+  impRow: { flexDirection: "row", alignItems: "center", gap: 8, margin: 12, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, borderWidth: 1 },
   impValue: { fontFamily: "Inter_700Bold", fontSize: 15 },
   impLabel: { fontFamily: "Inter_500Medium", fontSize: 13 },
   empty: { alignItems: "center", justifyContent: "center", paddingTop: 60, gap: 12 },
