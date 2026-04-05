@@ -44,6 +44,8 @@ export interface AtBat {
   id: string;
   date: string;
   season: string;
+  game_ref?: string;
+  /** @deprecated kept for migration only */
   game_id?: string;
   context: AtBatContext;
   result: AtBatResult;
@@ -56,8 +58,10 @@ export interface GameEntry {
   id: string;
   date: string;
   season: string;
-  game_id: string;
+  opponent_team: string;
   stolen_bases: number;
+  /** @deprecated kept for migration only */
+  game_id?: string;
 }
 
 export interface HitBreakdown {
@@ -116,6 +120,21 @@ export interface SeasonStats {
   stolenBases: number;
 }
 
+export interface GameStats {
+  hits: number;
+  walks: number;
+  outs: number;
+  atBats: number;
+  onBase: number;
+  avg: number;
+  obp: number;
+  slugging: number;
+  stolenBases: number;
+  hitBreakdown: HitBreakdown;
+  walkBreakdown: WalkBreakdown;
+  outBreakdown: OutBreakdown;
+}
+
 interface AtBatContextValue {
   atBats: AtBat[];
   games: GameEntry[];
@@ -123,7 +142,8 @@ interface AtBatContextValue {
   setCurrentSeason: (s: string) => void;
   currentContext: AtBatContext;
   setCurrentContext: (c: AtBatContext) => void;
-  currentGameId: string;
+  currentGame: GameEntry | null;
+  setCurrentGameRef: (gameId: string | null) => void;
   seasons: string[];
   addAtBat: (result: AtBatResult, sub_type: SubType) => Promise<void>;
   updateAtBat: (id: string, updates: Partial<AtBat>) => Promise<void>;
@@ -131,25 +151,42 @@ interface AtBatContextValue {
   resetAll: () => Promise<void>;
   getStats: (filterSeason?: string) => SeasonStats;
   allSeasonStats: SeasonStats[];
-  addStolenBase: () => Promise<void>;
-  currentGameStolenBases: number;
+  addStolenBaseToGame: (gameId: string) => Promise<void>;
+  createGame: (date: string, opponentTeam: string, season: string) => Promise<GameEntry>;
+  updateGame: (id: string, updates: Partial<GameEntry>) => Promise<void>;
+  deleteGame: (id: string) => Promise<void>;
+  getGameStats: (gameId: string) => GameStats;
   loading: boolean;
 }
 
-const ATBATS_KEY = "@baseball_at_bats_v3";
-const GAMES_KEY = "@baseball_games_v1";
+const ATBATS_KEY = "@baseball_at_bats_v4";
+const GAMES_KEY = "@baseball_games_v2";
 const SEASON_KEY = "@baseball_current_season";
 const CONTEXT_KEY = "@baseball_current_context";
-const GAME_ID_KEY = "@baseball_current_game_id";
+const GAME_REF_KEY = "@baseball_current_game_ref";
 
 const defaultSeason = "2026 Spring";
 
-function newGameId(): string {
-  return "game-" + Date.now().toString() + Math.random().toString(36).substr(2, 6);
-}
-
 function generateId(): string {
   return Date.now().toString() + Math.random().toString(36).substr(2, 9);
+}
+
+function toDateOnly(dateStr: string): string {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return dateStr;
+  try {
+    const d = new Date(dateStr);
+    if (isNaN(d.getTime())) return dateStr;
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  } catch {
+    return dateStr;
+  }
+}
+
+function todayDateStr(): string {
+  return toDateOnly(new Date().toISOString());
 }
 
 function hitSubTypeToBase(st: SubType): number {
@@ -160,7 +197,7 @@ function hitSubTypeToBase(st: SubType): number {
   return 1;
 }
 
-function migrateAtBat(raw: any): AtBat {
+function migrateAtBat(raw: any, gameIdToNewId: Map<string, string>): AtBat {
   const entry = { ...raw } as any;
   if (!entry.sub_type && entry.hit_type) {
     entry.sub_type = entry.hit_type;
@@ -170,7 +207,43 @@ function migrateAtBat(raw: any): AtBat {
     else if (entry.result === "Walk") entry.sub_type = "Walk";
     else entry.sub_type = "Strikeout";
   }
+  if (!entry.game_ref && entry.game_id) {
+    const resolvedId = gameIdToNewId.get(entry.game_id);
+    entry.game_ref = resolvedId ?? entry.game_id;
+  }
+  if (entry.date && !/^\d{4}-\d{2}-\d{2}$/.test(entry.date)) {
+    entry.date = toDateOnly(entry.date);
+  }
   return entry as AtBat;
+}
+
+function migrateGame(raw: any): GameEntry {
+  const entry = { ...raw } as any;
+  if (!entry.opponent_team) {
+    entry.opponent_team = "";
+  }
+  if (entry.date && !/^\d{4}-\d{2}-\d{2}$/.test(entry.date)) {
+    entry.date = toDateOnly(entry.date);
+  }
+  if (!entry.id && entry.game_id) {
+    entry.id = entry.game_id;
+  }
+  return entry as GameEntry;
+}
+
+function buildGameIdMap(rawGames: any[]): Map<string, string> {
+  const map = new Map<string, string>();
+  for (const raw of rawGames) {
+    const newId = raw.id ?? raw.game_id;
+    const oldGameId = raw.game_id;
+    if (oldGameId && newId) {
+      map.set(oldGameId, newId);
+    }
+    if (newId) {
+      map.set(newId, newId);
+    }
+  }
+  return map;
 }
 
 function sliceStats(entries: AtBat[]): ContextSlice {
@@ -228,6 +301,15 @@ function computeStats(atBats: AtBat[], games: GameEntry[], season?: string): Sea
   return { season: season ?? "All Time", ...overall, practice, game, improvement, stolenBases };
 }
 
+function computeGameStats(atBats: AtBat[], game: GameEntry): GameStats {
+  const entries = atBats.filter((e) => e.game_ref === game.id);
+  const slice = sliceStats(entries);
+  return {
+    ...slice,
+    stolenBases: game.stolen_bases,
+  };
+}
+
 const AtBatCtx = createContext<AtBatContextValue | null>(null);
 
 export function AtBatProvider({ children }: { children: React.ReactNode }) {
@@ -235,34 +317,90 @@ export function AtBatProvider({ children }: { children: React.ReactNode }) {
   const [games, setGames] = useState<GameEntry[]>([]);
   const [currentSeason, setCurrentSeasonState] = useState(defaultSeason);
   const [currentContext, setCurrentContextState] = useState<AtBatContext>("Game");
-  const [currentGameId, setCurrentGameId] = useState<string>(() => newGameId());
+  const [currentGameRef, setCurrentGameRefState] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     async function load() {
       try {
-        // Try v3 key first, fall back to v2 for migration
         let rawAbs = await AsyncStorage.getItem(ATBATS_KEY);
         if (!rawAbs) {
-          const legacy = await AsyncStorage.getItem("@baseball_at_bats_v2");
-          if (legacy) rawAbs = legacy;
+          const v3 = await AsyncStorage.getItem("@baseball_at_bats_v3");
+          if (v3) rawAbs = v3;
         }
-        const [storedGames, storedSeason, storedCtx, storedGameId] = await Promise.all([
-          AsyncStorage.getItem(GAMES_KEY),
+        if (!rawAbs) {
+          const v2 = await AsyncStorage.getItem("@baseball_at_bats_v2");
+          if (v2) rawAbs = v2;
+        }
+
+        let rawGames = await AsyncStorage.getItem(GAMES_KEY);
+        if (!rawGames) {
+          const v1 = await AsyncStorage.getItem("@baseball_games_v1");
+          if (v1) rawGames = v1;
+        }
+
+        const [storedSeason, storedCtx, storedGameRef, legacyGameId] = await Promise.all([
           AsyncStorage.getItem(SEASON_KEY),
           AsyncStorage.getItem(CONTEXT_KEY),
-          AsyncStorage.getItem(GAME_ID_KEY),
+          AsyncStorage.getItem(GAME_REF_KEY),
+          AsyncStorage.getItem("@baseball_current_game_id"),
         ]);
+
+        let gameIdMap = new Map<string, string>();
+        let migratedGames: GameEntry[] = [];
+        if (rawGames) {
+          const parsedGames: any[] = JSON.parse(rawGames);
+          gameIdMap = buildGameIdMap(parsedGames);
+          migratedGames = parsedGames.map(migrateGame);
+        }
+
+        let migratedAtBats: AtBat[] = [];
         if (rawAbs) {
           const parsed: any[] = JSON.parse(rawAbs);
-          const migrated = parsed.map(migrateAtBat);
-          setAtBats(migrated);
-          await AsyncStorage.setItem(ATBATS_KEY, JSON.stringify(migrated));
+          migratedAtBats = parsed.map((raw) => migrateAtBat(raw, gameIdMap));
         }
-        if (storedGames) setGames(JSON.parse(storedGames));
+
+        const existingGameIds = new Set(migratedGames.map((g) => g.id));
+        const placeholders: GameEntry[] = [];
+        for (const ab of migratedAtBats) {
+          if (
+            ab.context === "Game" &&
+            ab.game_ref &&
+            !existingGameIds.has(ab.game_ref) &&
+            !placeholders.some((p) => p.id === ab.game_ref)
+          ) {
+            placeholders.push({
+              id: ab.game_ref,
+              date: ab.date,
+              season: ab.season,
+              opponent_team: "",
+              stolen_bases: 0,
+            });
+            existingGameIds.add(ab.game_ref);
+          }
+        }
+        const finalGames = [...migratedGames, ...placeholders];
+
+        if (finalGames.length > 0 || rawGames) {
+          setGames(finalGames);
+          await AsyncStorage.setItem(GAMES_KEY, JSON.stringify(finalGames));
+        }
+        if (migratedAtBats.length > 0 || rawAbs) {
+          setAtBats(migratedAtBats);
+          await AsyncStorage.setItem(ATBATS_KEY, JSON.stringify(migratedAtBats));
+        }
         if (storedSeason) setCurrentSeasonState(storedSeason);
         if (storedCtx) setCurrentContextState(storedCtx as AtBatContext);
-        if (storedGameId) setCurrentGameId(storedGameId);
+        if (storedGameRef) {
+          setCurrentGameRefState(storedGameRef);
+        } else if (legacyGameId) {
+          const resolvedRef = gameIdMap.get(legacyGameId) ?? null;
+          if (resolvedRef) {
+            setCurrentGameRefState(resolvedRef);
+            await AsyncStorage.setItem(GAME_REF_KEY, resolvedRef);
+          }
+          await AsyncStorage.removeItem("@baseball_current_game_id");
+        }
       } catch (_) {}
       setLoading(false);
     }
@@ -277,28 +415,98 @@ export function AtBatProvider({ children }: { children: React.ReactNode }) {
     await AsyncStorage.setItem(GAMES_KEY, JSON.stringify(entries));
   }, []);
 
-  const setCurrentSeason = useCallback(async (s: string) => {
-    setCurrentSeasonState(s);
-    await AsyncStorage.setItem(SEASON_KEY, s);
-  }, []);
+  const setCurrentSeason = useCallback(
+    async (s: string) => {
+      setCurrentSeasonState(s);
+      await AsyncStorage.setItem(SEASON_KEY, s);
+      const currentSelectedGame = currentGameRef
+        ? games.find((g) => g.id === currentGameRef)
+        : null;
+      if (currentSelectedGame && currentSelectedGame.season !== s) {
+        setCurrentGameRefState(null);
+        await AsyncStorage.removeItem(GAME_REF_KEY);
+      }
+    },
+    [currentGameRef, games]
+  );
 
   const setCurrentContext = useCallback(async (c: AtBatContext) => {
     setCurrentContextState(c);
     await AsyncStorage.setItem(CONTEXT_KEY, c);
-    if (c === "Game") {
-      const gid = newGameId();
-      setCurrentGameId(gid);
-      await AsyncStorage.setItem(GAME_ID_KEY, gid);
+    if (c === "Practice") {
+      setCurrentGameRefState(null);
+      await AsyncStorage.removeItem(GAME_REF_KEY);
     }
   }, []);
 
+  const setCurrentGameRef = useCallback(async (gameId: string | null) => {
+    setCurrentGameRefState(gameId);
+    if (gameId) {
+      await AsyncStorage.setItem(GAME_REF_KEY, gameId);
+    } else {
+      await AsyncStorage.removeItem(GAME_REF_KEY);
+    }
+  }, []);
+
+  const createGame = useCallback(
+    async (date: string, opponentTeam: string, season: string): Promise<GameEntry> => {
+      const game: GameEntry = {
+        id: generateId(),
+        date: toDateOnly(date),
+        season,
+        opponent_team: opponentTeam,
+        stolen_bases: 0,
+      };
+      const updated = [game, ...games];
+      setGames(updated);
+      await persistGames(updated);
+      return game;
+    },
+    [games, persistGames]
+  );
+
+  const updateGame = useCallback(
+    async (id: string, updates: Partial<GameEntry>) => {
+      const updated = games.map((g) => (g.id === id ? { ...g, ...updates } : g));
+      setGames(updated);
+      await persistGames(updated);
+    },
+    [games, persistGames]
+  );
+
+  const deleteGame = useCallback(
+    async (id: string) => {
+      const updatedGames = games.filter((g) => g.id !== id);
+      setGames(updatedGames);
+      await persistGames(updatedGames);
+      if (currentGameRef === id) {
+        setCurrentGameRefState(null);
+        await AsyncStorage.removeItem(GAME_REF_KEY);
+      }
+      const linkedAtBats = atBats.filter((ab) => ab.game_ref === id);
+      if (linkedAtBats.length > 0) {
+        const updatedAtBats = atBats.map((ab) =>
+          ab.game_ref === id
+            ? { ...ab, game_ref: undefined, context: "Practice" as AtBatContext }
+            : ab
+        );
+        setAtBats(updatedAtBats);
+        await persistAtBats(updatedAtBats);
+      }
+    },
+    [games, atBats, currentGameRef, persistGames, persistAtBats]
+  );
+
   const addAtBat = useCallback(
     async (result: AtBatResult, sub_type: SubType) => {
+      const gameDate = currentContext === "Game" && currentGameRef
+        ? (games.find((g) => g.id === currentGameRef)?.date ?? todayDateStr())
+        : todayDateStr();
       const entry: AtBat = {
         id: generateId(),
-        date: new Date().toISOString(),
+        date: gameDate,
         season: currentSeason,
-        game_id: currentContext === "Game" ? currentGameId : undefined,
+        game_ref: currentContext === "Game" && currentGameRef ? currentGameRef : undefined,
         context: currentContext,
         result,
         sub_type,
@@ -307,7 +515,7 @@ export function AtBatProvider({ children }: { children: React.ReactNode }) {
       setAtBats(updated);
       await persistAtBats(updated);
     },
-    [atBats, currentSeason, currentContext, currentGameId, persistAtBats]
+    [atBats, currentSeason, currentContext, currentGameRef, games, persistAtBats]
   );
 
   const updateAtBat = useCallback(
@@ -328,42 +536,45 @@ export function AtBatProvider({ children }: { children: React.ReactNode }) {
     [atBats, persistAtBats]
   );
 
-  const addStolenBase = useCallback(async () => {
-    if (currentContext !== "Game") return;
-    const existing = games.find((g) => g.game_id === currentGameId);
-    let updated: GameEntry[];
-    if (existing) {
-      updated = games.map((g) =>
-        g.game_id === currentGameId ? { ...g, stolen_bases: g.stolen_bases + 1 } : g
+  const addStolenBaseToGame = useCallback(
+    async (gameId: string) => {
+      const updated = games.map((g) =>
+        g.id === gameId ? { ...g, stolen_bases: g.stolen_bases + 1 } : g
       );
-    } else {
-      updated = [
-        {
-          id: generateId(),
-          date: new Date().toISOString(),
-          season: currentSeason,
-          game_id: currentGameId,
-          stolen_bases: 1,
-        },
-        ...games,
-      ];
-    }
-    setGames(updated);
-    await persistGames(updated);
-  }, [games, currentContext, currentGameId, currentSeason, persistGames]);
+      setGames(updated);
+      await persistGames(updated);
+    },
+    [games, persistGames]
+  );
 
   const resetAll = useCallback(async () => {
     setAtBats([]);
     setGames([]);
+    setCurrentGameRefState(null);
     await Promise.all([
       AsyncStorage.removeItem(ATBATS_KEY),
       AsyncStorage.removeItem(GAMES_KEY),
+      AsyncStorage.removeItem(GAME_REF_KEY),
+      AsyncStorage.removeItem("@baseball_at_bats_v3"),
       AsyncStorage.removeItem("@baseball_at_bats_v2"),
+      AsyncStorage.removeItem("@baseball_games_v1"),
     ]);
   }, []);
 
   const getStats = useCallback(
     (filterSeason?: string) => computeStats(atBats, games, filterSeason),
+    [atBats, games]
+  );
+
+  const getGameStats = useCallback(
+    (gameId: string): GameStats => {
+      const game = games.find((g) => g.id === gameId);
+      if (!game) {
+        const empty = sliceStats([]);
+        return { ...empty, stolenBases: 0 };
+      }
+      return computeGameStats(atBats, game);
+    },
     [atBats, games]
   );
 
@@ -378,8 +589,9 @@ export function AtBatProvider({ children }: { children: React.ReactNode }) {
     .sort((a, b) => b.localeCompare(a))
     .map((s) => computeStats(atBats, games, s));
 
-  const currentGameEntry = games.find((g) => g.game_id === currentGameId);
-  const currentGameStolenBases = currentGameEntry?.stolen_bases ?? 0;
+  const currentGame = currentGameRef
+    ? (games.find((g) => g.id === currentGameRef) ?? null)
+    : null;
 
   return (
     <AtBatCtx.Provider
@@ -390,7 +602,8 @@ export function AtBatProvider({ children }: { children: React.ReactNode }) {
         setCurrentSeason,
         currentContext,
         setCurrentContext,
-        currentGameId,
+        currentGame,
+        setCurrentGameRef,
         seasons: uniqueSeasons,
         addAtBat,
         updateAtBat,
@@ -398,8 +611,11 @@ export function AtBatProvider({ children }: { children: React.ReactNode }) {
         resetAll,
         getStats,
         allSeasonStats,
-        addStolenBase,
-        currentGameStolenBases,
+        addStolenBaseToGame,
+        createGame,
+        updateGame,
+        deleteGame,
+        getGameStats,
         loading,
       }}
     >

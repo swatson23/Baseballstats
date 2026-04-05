@@ -18,10 +18,13 @@ import {
   AtBat,
   AtBatContext,
   AtBatResult,
+  GameEntry,
   SubType,
   getSubTypesForResult,
   useAtBats,
 } from "@/context/AtBatContext";
+import { GameFormModal } from "@/components/GameFormModal";
+import { GamePickerSheet } from "@/components/GamePickerSheet";
 import { useColors } from "@/hooks/useColors";
 
 const RESULT_COLORS: Record<string, string> = {
@@ -52,8 +55,15 @@ const SUB_TYPE_ABBR: Record<string, string> = {
   "Fielder's Choice": "FC",
 };
 
-function formatDate(iso: string): string {
-  const d = new Date(iso);
+function formatDate(dateStr: string): string {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+    const parts = dateStr.split("-");
+    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const month = months[parseInt(parts[1], 10) - 1] ?? parts[1];
+    return `${month} ${parseInt(parts[2], 10)}, ${parts[0]}`;
+  }
+  const d = new Date(dateStr);
+  if (isNaN(d.getTime())) return dateStr;
   return d.toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
@@ -61,37 +71,24 @@ function formatDate(iso: string): string {
   });
 }
 
-function formatTime(iso: string): string {
-  const d = new Date(iso);
-  return d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
-}
-
-function toDateInput(iso: string): string {
-  const d = new Date(iso);
+function toDateInput(dateStr: string): string {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return dateStr;
+  const d = new Date(dateStr);
+  if (isNaN(d.getTime())) return dateStr;
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, "0");
   const day = String(d.getDate()).padStart(2, "0");
   return `${y}-${m}-${day}`;
 }
 
-function toTimeInput(iso: string): string {
-  const d = new Date(iso);
-  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+function todayStr(): string {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
 }
 
-function parseDateTimeInput(dateStr: string, timeStr: string): string {
-  try {
-    const [y, m, day] = dateStr.split("-").map(Number);
-    const [h, min] = timeStr.split(":").map(Number);
-    const d = new Date(y, (m || 1) - 1, day || 1, h || 0, min || 0);
-    if (isNaN(d.getTime())) throw new Error("invalid");
-    return d.toISOString();
-  } catch {
-    return new Date().toISOString();
-  }
-}
-
-/** Segmented control — equal-width buttons with no wrapping */
 function SegmentedControl<T extends string>({
   options,
   value,
@@ -138,7 +135,6 @@ function SegmentedControl<T extends string>({
   );
 }
 
-/** Full-width option rows for sub-type selection */
 function SubTypeList({
   options,
   value,
@@ -179,7 +175,6 @@ function SubTypeList({
               },
             ]}
           >
-            {/* Badge */}
             <View
               style={[
                 editStyles.subTypeBadge,
@@ -199,7 +194,6 @@ function SubTypeList({
               </Text>
             </View>
 
-            {/* Name */}
             <Text
               style={[
                 editStyles.subTypeLabel,
@@ -212,7 +206,6 @@ function SubTypeList({
               {st}
             </Text>
 
-            {/* Checkmark */}
             {active && (
               <Feather name="check" size={18} color={accentColor} />
             )}
@@ -234,28 +227,55 @@ function EditModal({
 }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { updateAtBat, deleteAtBat } = useAtBats();
+  const { updateAtBat, deleteAtBat, games } = useAtBats();
 
   const [result, setResult] = useState<AtBatResult>(item.result);
   const [subType, setSubType] = useState<SubType>(item.sub_type);
   const [context, setContext] = useState<AtBatContext>(item.context);
   const [season, setSeason] = useState(item.season);
-  const [gameId, setGameId] = useState(item.game_id ?? "");
+  const [gameRef, setGameRef] = useState<string | undefined>(item.game_ref);
   const [dateStr, setDateStr] = useState(toDateInput(item.date));
-  const [timeStr, setTimeStr] = useState(toTimeInput(item.date));
   const [saving, setSaving] = useState(false);
+  const [showGamePicker, setShowGamePicker] = useState(false);
+  const [showGameForm, setShowGameForm] = useState(false);
 
   const validSubTypes = getSubTypesForResult(result);
   const subTypeColor = RESULT_COLORS[result];
+
+  const linkedGame = gameRef ? games.find((g) => g.id === gameRef) : undefined;
 
   const handleResultChange = (r: AtBatResult) => {
     setResult(r);
     setSubType(getSubTypesForResult(r)[0]);
   };
 
+  const handleContextChange = (c: AtBatContext) => {
+    setContext(c);
+    if (c === "Practice") {
+      setGameRef(undefined);
+    } else {
+      setShowGamePicker(true);
+    }
+  };
+
+  const handleGameSelected = (game: GameEntry) => {
+    setGameRef(game.id);
+    setDateStr(game.date);
+    setSeason(game.season);
+    setShowGamePicker(false);
+  };
+
   const handleSave = async () => {
-    if (!validSubTypes.includes(subType as any)) {
+    if (!validSubTypes.includes(subType)) {
       Alert.alert("Invalid Sub-Type", "Please select a valid sub-type.");
+      return;
+    }
+    if (context === "Game" && !gameRef) {
+      Alert.alert("No Game Selected", "Please select a game for this at-bat.");
+      return;
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr.trim())) {
+      Alert.alert("Invalid Date", "Please enter a date in YYYY-MM-DD format.");
       return;
     }
     setSaving(true);
@@ -264,8 +284,8 @@ function EditModal({
       sub_type: subType,
       context,
       season,
-      game_id: gameId.trim() || undefined,
-      date: parseDateTimeInput(dateStr, timeStr),
+      game_ref: context === "Game" ? gameRef : undefined,
+      date: dateStr.trim(),
     });
     setSaving(false);
     onClose();
@@ -288,254 +308,288 @@ function EditModal({
   const bottomPad = Platform.OS === "ios" ? insets.bottom + 12 : 16;
 
   return (
-    <Modal
-      visible
-      animationType="slide"
-      transparent
-      onRequestClose={onClose}
-      statusBarTranslucent
-    >
-      <Pressable style={styles.editOverlay} onPress={onClose} />
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-        style={styles.editKav}
+    <>
+      <Modal
+        visible
+        animationType="slide"
+        transparent
+        onRequestClose={onClose}
+        statusBarTranslucent
       >
-        <View
-          style={[
-            styles.editSheet,
-            {
-              backgroundColor: colors.background,
-              paddingBottom: bottomPad,
-            },
-          ]}
+        <Pressable style={styles.editOverlay} onPress={onClose} />
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          style={styles.editKav}
         >
           <View
-            style={[styles.editHandle, { backgroundColor: colors.border }]}
-          />
-
-          <ScrollView
-            bounces={false}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-            contentContainerStyle={styles.editContent}
+            style={[
+              styles.editSheet,
+              {
+                backgroundColor: colors.background,
+                paddingBottom: bottomPad,
+              },
+            ]}
           >
-            {/* Header */}
-            <View style={styles.editHeaderRow}>
-              <Text style={[styles.editTitle, { color: colors.foreground }]}>
-                Edit At-Bat
-              </Text>
-              <Pressable onPress={handleDelete} hitSlop={14}>
-                <Feather name="trash-2" size={20} color={colors.destructive} />
-              </Pressable>
-            </View>
-
-            {/* Result */}
-            <Text style={[styles.sectionLabel, { color: colors.mutedForeground }]}>
-              Result
-            </Text>
-            <SegmentedControl
-              options={[
-                { label: "Hit", value: "Hit" as AtBatResult },
-                { label: "Out", value: "Out" as AtBatResult },
-                { label: "Walk", value: "Walk" as AtBatResult },
-              ]}
-              value={result}
-              onChange={handleResultChange}
-              colors={RESULT_COLORS}
+            <View
+              style={[styles.editHandle, { backgroundColor: colors.border }]}
             />
 
-            {/* Sub-Type */}
-            <Text style={[styles.sectionLabel, { color: colors.mutedForeground }]}>
-              Sub-Type
-            </Text>
-            <SubTypeList
-              options={validSubTypes}
-              value={subType}
-              onChange={setSubType}
-              accentColor={subTypeColor}
-            />
-
-            {/* Context */}
-            <Text style={[styles.sectionLabel, { color: colors.mutedForeground }]}>
-              Context
-            </Text>
-            <SegmentedControl
-              options={[
-                { label: "⚙  Practice", value: "Practice" as AtBatContext },
-                { label: "🏟  Game", value: "Game" as AtBatContext },
-              ]}
-              value={context}
-              onChange={setContext}
-              colors={CONTEXT_COLORS}
-            />
-
-            {/* Season */}
-            <Text style={[styles.sectionLabel, { color: colors.mutedForeground }]}>
-              Season
-            </Text>
             <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.seasonRow}
+              bounces={false}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={styles.editContent}
             >
-              {seasons.map((s) => {
-                const active = season === s;
-                return (
+              <View style={styles.editHeaderRow}>
+                <Text style={[styles.editTitle, { color: colors.foreground }]}>
+                  Edit At-Bat
+                </Text>
+                <Pressable onPress={handleDelete} hitSlop={14}>
+                  <Feather name="trash-2" size={20} color={colors.destructive} />
+                </Pressable>
+              </View>
+
+              <Text style={[styles.sectionLabel, { color: colors.mutedForeground }]}>
+                Result
+              </Text>
+              <SegmentedControl
+                options={[
+                  { label: "Hit", value: "Hit" as AtBatResult },
+                  { label: "Out", value: "Out" as AtBatResult },
+                  { label: "Walk", value: "Walk" as AtBatResult },
+                ]}
+                value={result}
+                onChange={handleResultChange}
+                colors={RESULT_COLORS}
+              />
+
+              <Text style={[styles.sectionLabel, { color: colors.mutedForeground }]}>
+                Sub-Type
+              </Text>
+              <SubTypeList
+                options={validSubTypes}
+                value={subType}
+                onChange={setSubType}
+                accentColor={subTypeColor}
+              />
+
+              <Text style={[styles.sectionLabel, { color: colors.mutedForeground }]}>
+                Context
+              </Text>
+              <SegmentedControl
+                options={[
+                  { label: "⚙  Practice", value: "Practice" as AtBatContext },
+                  { label: "🏟  Game", value: "Game" as AtBatContext },
+                ]}
+                value={context}
+                onChange={handleContextChange}
+                colors={CONTEXT_COLORS}
+              />
+
+              {context === "Game" && (
+                <>
+                  <Text style={[styles.sectionLabel, { color: colors.mutedForeground }]}>
+                    Game
+                  </Text>
                   <Pressable
-                    key={s}
-                    onPress={() => setSeason(s)}
+                    onPress={() => setShowGamePicker(true)}
                     style={[
-                      styles.seasonChip,
+                      styles.gameRefRow,
                       {
-                        backgroundColor: active ? colors.primary : colors.card,
-                        borderColor: active ? colors.primary : colors.border,
+                        backgroundColor: colors.card,
+                        borderColor: colors.border,
                       },
                     ]}
                   >
-                    <Text
+                    <View style={styles.gameRefLeft}>
+                      {linkedGame ? (
+                        <>
+                          <Text style={[styles.gameRefOpponent, { color: colors.foreground }]} numberOfLines={1}>
+                            {linkedGame.opponent_team || "Unknown Opponent"}
+                          </Text>
+                          <Text style={[styles.gameRefDate, { color: colors.mutedForeground }]}>
+                            {formatDate(linkedGame.date)}
+                          </Text>
+                        </>
+                      ) : (
+                        <Text style={[styles.gameRefPlaceholder, { color: colors.mutedForeground }]}>
+                          No game selected
+                        </Text>
+                      )}
+                    </View>
+                    <Text style={[styles.gameRefChange, { color: colors.avgHighlight }]}>
+                      {linkedGame ? "Change" : "Select"}
+                    </Text>
+                  </Pressable>
+                </>
+              )}
+
+              <Text style={[styles.sectionLabel, { color: colors.mutedForeground }]}>
+                Season
+              </Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.seasonRow}
+              >
+                {seasons.map((s) => {
+                  const active = season === s;
+                  return (
+                    <Pressable
+                      key={s}
+                      onPress={() => setSeason(s)}
                       style={[
-                        styles.seasonChipText,
+                        styles.seasonChip,
                         {
-                          color: active
-                            ? colors.primaryForeground
-                            : colors.mutedForeground,
+                          backgroundColor: active ? colors.primary : colors.card,
+                          borderColor: active ? colors.primary : colors.border,
                         },
                       ]}
                     >
-                      {s}
-                    </Text>
-                  </Pressable>
-                );
-              })}
+                      <Text
+                        style={[
+                          styles.seasonChipText,
+                          {
+                            color: active
+                              ? colors.primaryForeground
+                              : colors.mutedForeground,
+                          },
+                        ]}
+                      >
+                        {s}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+
+              <Text style={[styles.sectionLabel, { color: colors.mutedForeground }]}>
+                Date
+              </Text>
+              <View style={styles.dateRow}>
+                <TextInput
+                  value={dateStr}
+                  onChangeText={setDateStr}
+                  placeholder="YYYY-MM-DD"
+                  placeholderTextColor={colors.mutedForeground}
+                  keyboardType="numbers-and-punctuation"
+                  style={[
+                    styles.textInput,
+                    styles.dateInput,
+                    {
+                      backgroundColor: colors.card,
+                      borderColor: colors.border,
+                      color: colors.foreground,
+                    },
+                  ]}
+                />
+                <Pressable
+                  onPress={() => setDateStr(todayStr())}
+                  style={[
+                    styles.nowBtn,
+                    { backgroundColor: colors.card, borderColor: colors.border },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.nowBtnText,
+                      { color: colors.mutedForeground },
+                    ]}
+                  >
+                    Today
+                  </Text>
+                </Pressable>
+              </View>
             </ScrollView>
 
-            {/* Date & Time */}
-            <Text style={[styles.sectionLabel, { color: colors.mutedForeground }]}>
-              Date & Time
-            </Text>
-            <View style={styles.dateRow}>
-              <TextInput
-                value={dateStr}
-                onChangeText={setDateStr}
-                placeholder="YYYY-MM-DD"
-                placeholderTextColor={colors.mutedForeground}
-                keyboardType="numbers-and-punctuation"
-                style={[
-                  styles.textInput,
-                  styles.dateInput,
-                  {
-                    backgroundColor: colors.card,
-                    borderColor: colors.border,
-                    color: colors.foreground,
-                  },
-                ]}
-              />
-              <TextInput
-                value={timeStr}
-                onChangeText={setTimeStr}
-                placeholder="HH:MM"
-                placeholderTextColor={colors.mutedForeground}
-                keyboardType="numbers-and-punctuation"
-                style={[
-                  styles.textInput,
-                  styles.timeInput,
-                  {
-                    backgroundColor: colors.card,
-                    borderColor: colors.border,
-                    color: colors.foreground,
-                  },
-                ]}
-              />
+            <View style={[styles.editFooter, { borderTopColor: colors.border }]}>
               <Pressable
-                onPress={() => {
-                  const now = new Date().toISOString();
-                  setDateStr(toDateInput(now));
-                  setTimeStr(toTimeInput(now));
-                }}
+                onPress={onClose}
                 style={[
-                  styles.nowBtn,
+                  styles.footerBtn,
                   { backgroundColor: colors.card, borderColor: colors.border },
                 ]}
               >
                 <Text
                   style={[
-                    styles.nowBtnText,
+                    styles.footerBtnText,
                     { color: colors.mutedForeground },
                   ]}
                 >
-                  Now
+                  Cancel
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={handleSave}
+                disabled={saving}
+                style={[
+                  styles.footerBtn,
+                  styles.footerSaveBtn,
+                  {
+                    backgroundColor: colors.primary,
+                    opacity: saving ? 0.7 : 1,
+                  },
+                ]}
+              >
+                <Text style={[styles.footerBtnText, { color: "#fff" }]}>
+                  {saving ? "Saving…" : "Save"}
                 </Text>
               </Pressable>
             </View>
-
-            {/* Game ID */}
-            <Text style={[styles.sectionLabel, { color: colors.mutedForeground }]}>
-              Game ID (optional)
-            </Text>
-            <TextInput
-              value={gameId}
-              onChangeText={setGameId}
-              placeholder="e.g. game-abc123"
-              placeholderTextColor={colors.mutedForeground}
-              style={[
-                styles.textInput,
-                {
-                  backgroundColor: colors.card,
-                  borderColor: colors.border,
-                  color: colors.foreground,
-                },
-              ]}
-            />
-          </ScrollView>
-
-          {/* Footer */}
-          <View style={[styles.editFooter, { borderTopColor: colors.border }]}>
-            <Pressable
-              onPress={onClose}
-              style={[
-                styles.footerBtn,
-                { backgroundColor: colors.card, borderColor: colors.border },
-              ]}
-            >
-              <Text
-                style={[
-                  styles.footerBtnText,
-                  { color: colors.mutedForeground },
-                ]}
-              >
-                Cancel
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={handleSave}
-              disabled={saving}
-              style={[
-                styles.footerBtn,
-                styles.footerSaveBtn,
-                {
-                  backgroundColor: colors.primary,
-                  opacity: saving ? 0.7 : 1,
-                },
-              ]}
-            >
-              <Text style={[styles.footerBtnText, { color: "#fff" }]}>
-                {saving ? "Saving…" : "Save"}
-              </Text>
-            </Pressable>
           </View>
-        </View>
-      </KeyboardAvoidingView>
-    </Modal>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      {showGamePicker && (
+        <GamePickerSheet
+          season={season}
+          selectedGameId={gameRef ?? null}
+          onSelect={handleGameSelected}
+          onNewGame={() => {
+            setShowGamePicker(false);
+            setShowGameForm(true);
+          }}
+          onClose={() => {
+            if (!gameRef && context === "Game") {
+              setContext("Practice");
+            }
+            setShowGamePicker(false);
+          }}
+        />
+      )}
+
+      {showGameForm && (
+        <GameFormModal
+          initialSeason={season}
+          seasons={seasons}
+          onSave={(game) => {
+            setGameRef(game.id);
+            setDateStr(game.date);
+            setShowGameForm(false);
+          }}
+          onClose={() => setShowGameForm(false)}
+        />
+      )}
+    </>
   );
 }
 
 function AtBatRow({ item, onPress }: { item: AtBat; onPress: () => void }) {
   const colors = useColors();
+  const { games } = useAtBats();
   const resultColor = RESULT_COLORS[item.result] ?? colors.mutedForeground;
   const ctxColor = CONTEXT_COLORS[item.context] ?? colors.mutedForeground;
   const abbr = item.sub_type
     ? SUB_TYPE_ABBR[item.sub_type] ?? item.sub_type
     : item.result;
+
+  const linkedGame = item.game_ref
+    ? games.find((g) => g.id === item.game_ref)
+    : undefined;
+
+  const opponentLabel = item.context === "Game" && linkedGame
+    ? (linkedGame.opponent_team || "Unknown Opponent")
+    : null;
 
   return (
     <Pressable
@@ -572,7 +626,10 @@ function AtBatRow({ item, onPress }: { item: AtBat; onPress: () => void }) {
           style={[styles.rowSubDetail, { color: colors.mutedForeground }]}
           numberOfLines={1}
         >
-          {item.sub_type} · {formatTime(item.date)} · {item.season}
+          {item.sub_type}
+          {opponentLabel ? ` · vs ${opponentLabel}` : ""}
+          {" · "}
+          {item.season}
         </Text>
       </View>
       <Feather name="chevron-right" size={16} color={colors.mutedForeground} />
@@ -595,10 +652,10 @@ export default function HistoryScreen() {
   const bottomPad = insets.bottom + 60;
 
   const handleExport = () => {
-    const header = "id,date,season,game_id,context,result,sub_type";
+    const header = "id,date,season,game_ref,context,result,sub_type";
     const rows = atBats.map(
       (e) =>
-        `${e.id},${e.date},${JSON.stringify(e.season)},${e.game_id ?? ""},${e.context},${e.result},${e.sub_type ?? ""}`
+        `${e.id},${e.date},${JSON.stringify(e.season)},${e.game_ref ?? ""},${e.context},${e.result},${e.sub_type ?? ""}`
     );
     const csv = [header, ...rows].join("\n");
     Alert.alert(
@@ -618,7 +675,6 @@ export default function HistoryScreen() {
         />
       )}
 
-      {/* Fixed header */}
       <View
         style={[
           styles.headerArea,
@@ -659,7 +715,6 @@ export default function HistoryScreen() {
           </View>
         </View>
 
-        {/* Season filter */}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -729,8 +784,6 @@ export default function HistoryScreen() {
   );
 }
 
-// ─── Edit modal internal styles ─────────────────────────────────────────────
-
 const editStyles = StyleSheet.create({
   segControl: {
     flexDirection: "row",
@@ -772,8 +825,6 @@ const editStyles = StyleSheet.create({
   subTypeBadgeText: { fontFamily: "Inter_700Bold", fontSize: 13 },
   subTypeLabel: { flex: 1, fontSize: 16 },
 });
-
-// ─── Screen-level styles ────────────────────────────────────────────────────
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
@@ -833,7 +884,6 @@ const styles = StyleSheet.create({
   },
   emptyText: { fontFamily: "Inter_500Medium", fontSize: 15 },
 
-  // Edit modal
   editOverlay: {
     position: "absolute",
     top: 0,
@@ -878,6 +928,20 @@ const styles = StyleSheet.create({
     marginBottom: 8,
     marginTop: 16,
   },
+  gameRefRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderRadius: 10,
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    gap: 12,
+  },
+  gameRefLeft: { flex: 1, gap: 2 },
+  gameRefOpponent: { fontFamily: "Inter_600SemiBold", fontSize: 15 },
+  gameRefDate: { fontFamily: "Inter_400Regular", fontSize: 12 },
+  gameRefPlaceholder: { fontFamily: "Inter_400Regular", fontSize: 14, fontStyle: "italic" },
+  gameRefChange: { fontFamily: "Inter_500Medium", fontSize: 13 },
   seasonRow: { flexDirection: "row", gap: 8, paddingBottom: 4 },
   seasonChip: {
     paddingHorizontal: 14,
@@ -900,8 +964,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     minHeight: 46,
   },
-  dateInput: { flex: 2 },
-  timeInput: { flex: 1 },
+  dateInput: { flex: 1 },
   nowBtn: {
     paddingHorizontal: 12,
     paddingVertical: 12,
