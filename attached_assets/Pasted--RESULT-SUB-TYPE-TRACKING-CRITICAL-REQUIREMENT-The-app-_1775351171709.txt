@@ -1,0 +1,343 @@
+🧠 RESULT SUB-TYPE TRACKING (CRITICAL REQUIREMENT)
+
+The app must support detailed sub-types for ALL results, not just hits.
+
+Each AtBat must include:
+	•	result (Hit, Walk, Out)
+	•	sub_type (specific type depending on result)
+
+⸻
+
+🧱 UPDATED DATA MODEL
+
+⸻
+
+Table: AtBats (UPDATED)
+
+Fields:
+	•	id (unique identifier)
+	•	date (timestamp)
+	•	season (string)
+	•	game_id (string, optional)
+	•	context (enum: “Practice”, “Game”)
+
+⸻
+
+Result Field (REQUIRED)
+	•	result (enum):
+	•	“Hit”
+	•	“Walk”
+	•	“Out”
+
+⸻
+
+Sub-Type Field (NEW - REQUIRED)
+	•	sub_type (enum, nullable depending on result)
+
+⸻
+
+Allowed Values for sub_type
+
+⸻
+
+If result = “Hit”:
+
+sub_type must be one of:
+	•	“Single”
+	•	“Double”
+	•	“Triple”
+	•	“Home Run”
+
+⸻
+
+If result = “Walk”:
+
+sub_type must be one of:
+	•	“Walk” (standard base on balls)
+	•	“Intentional Walk”
+	•	“Hit By Pitch”
+
+⸻
+
+If result = “Out”:
+
+sub_type must be one of:
+	•	“Strikeout”
+	•	“Ground Out”
+	•	“Fly Out”
+	•	“Line Out”
+	•	“Pop Out”
+	•	“Double Play”
+	•	“Fielder’s Choice”
+
+⸻
+
+🚨 VALIDATION RULES (VERY IMPORTANT)
+
+The app MUST enforce:
+
+⸻
+
+Rule 1 — Sub-Type Required
+	•	sub_type is REQUIRED for EVERY record
+	•	Cannot save an AtBat without sub_type
+
+⸻
+
+Rule 2 — Sub-Type Must Match Result
+	•	If result = “Hit” → sub_type must be one of hit types
+	•	If result = “Walk” → sub_type must be one of walk types
+	•	If result = “Out” → sub_type must be one of out types
+
+⸻
+
+Rule 3 — Changing Result Updates Sub-Type
+
+If user edits result:
+	•	Automatically reset sub_type
+	•	Force user to select a new valid sub_type
+
+⸻
+
+🧠 BUSINESS LOGIC (UPDATED)
+
+⸻
+
+HIT
+	•	Counts as:
+	•	Hit = true
+	•	At Bat = true
+	•	On Base = true
+
+⸻
+
+WALK TYPES
+
+All of the following count as WALK:
+	•	Walk
+	•	Intentional Walk
+	•	Hit By Pitch
+
+Counts as:
+	•	Hit = false
+	•	At Bat = false
+	•	On Base = true
+
+⸻
+
+OUT TYPES
+
+All of the following count as OUT:
+	•	Strikeout
+	•	Ground Out
+	•	Fly Out
+	•	Line Out
+	•	Pop Out
+	•	Double Play
+	•	Fielder’s Choice
+
+Counts as:
+	•	Hit = false
+	•	At Bat = true
+	•	On Base = false
+
+⸻
+
+📊 ADDITIONAL TRACKING (NEW REQUIREMENTS)
+
+⸻
+
+Walk Breakdown
+
+Track totals for:
+	•	Walks
+	•	Intentional Walks
+	•	Hit By Pitch
+
+⸻
+
+Out Breakdown
+
+Track totals for:
+	•	Strikeouts
+	•	Ground Outs
+	•	Fly Outs
+	•	Line Outs
+	•	Pop Outs
+	•	Double Plays
+	•	Fielder’s Choice
+
+⸻
+
+Display These In Dashboard
+
+Add sections:
+
+Walk Breakdown:
+	•	Total Walks
+	•	Intentional Walks
+	•	Hit By Pitch
+
+⸻
+
+Out Breakdown:
+	•	Strikeouts
+	•	Ground Outs
+	•	Fly Outs
+	•	Line Outs
+	•	Pop Outs
+	•	Double Plays
+	•	Fielder’s Choice
+
+⸻
+
+📱 UI REQUIREMENTS (CRITICAL FOR REPLIT)
+
+⸻
+
+Main Entry Flow MUST CHANGE
+
+⸻
+
+Step 1 — User taps:
+	•	Hit
+	•	Walk
+	•	Out
+
+⸻
+
+Step 2 — App MUST immediately prompt:
+
+⸻
+
+If Hit:
+
+Show buttons:
+	•	Single
+	•	Double
+	•	Triple
+	•	Home Run
+
+⸻
+
+If Walk:
+
+Show buttons:
+	•	Walk
+	•	Intentional Walk
+	•	Hit By Pitch
+
+⸻
+
+If Out:
+
+Show buttons:
+	•	Strikeout
+	•	Ground Out
+	•	Fly Out
+	•	Line Out
+	•	Pop Out
+	•	Double Play
+	•	Fielder’s Choice
+
+⸻
+
+Step 3 — Save Entry
+
+After sub_type is selected:
+	•	Save record immediately
+	•	No typing required
+
+⸻
+
+📜 HISTORY SCREEN (UPDATED)
+
+⸻
+
+Display
+
+Each item must show:
+	•	Date
+	•	Result
+	•	Sub-Type (VERY IMPORTANT)
+	•	Context
+	•	Season
+
+⸻
+
+EDITING (UPDATED REQUIREMENTS)
+
+⸻
+
+User must be able to edit:
+	•	Result
+	•	Sub-Type
+	•	Context
+	•	Season
+	•	Game ID
+	•	Date (with date/time picker)
+
+⸻
+
+Editing Behavior
+
+⸻
+
+If Result Changes:
+	•	Reset sub_type
+	•	Force user to select new valid sub_type
+
+⸻
+
+If Sub-Type Changes:
+	•	Validate it matches Result
+
+⸻
+
+Save Behavior
+	•	Save instantly
+	•	Recalculate all stats
+
+⸻
+
+📊 STAT CALCULATIONS (UPDATED)
+
+⸻
+
+Walks
+
+Total Walks includes:
+	•	Walk
+	•	Intentional Walk
+	•	Hit By Pitch
+
+⸻
+
+Outs
+
+Total Outs includes ALL out sub-types
+
+⸻
+
+Strikeouts (NEW METRIC)
+
+Track separately:
+	•	Total Strikeouts
+
+⸻
+
+Batting Stats
+
+Still use:
+	•	At Bats = Hits + Outs
+	•	On Base = Hits + Walks
+
+⸻
+
+🎯 GOAL (UPDATED)
+
+The app must:
+	•	Fully track WHAT happened in each at bat (not just outcome)
+	•	Provide deeper insight into performance
+	•	Support accurate baseball analytics
+	•	Be usable in real-time during games

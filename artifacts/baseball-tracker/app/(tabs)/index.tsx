@@ -16,7 +16,10 @@ import { StatCard } from "@/components/StatCard";
 import {
   AtBatContext,
   AtBatResult,
-  HitType,
+  HIT_SUB_TYPES,
+  OUT_SUB_TYPES,
+  SubType,
+  WALK_SUB_TYPES,
   useAtBats,
 } from "@/context/AtBatContext";
 import { useColors } from "@/hooks/useColors";
@@ -26,32 +29,61 @@ function formatAvg(avg: number): string {
   return avg.toFixed(3).replace("0.", ".");
 }
 
-const HIT_TYPES: { type: HitType; abbr: string; icon: string }[] = [
-  { type: "Single", abbr: "1B", icon: "●" },
-  { type: "Double", abbr: "2B", icon: "●●" },
-  { type: "Triple", abbr: "3B", icon: "●●●" },
-  { type: "Home Run", abbr: "HR", icon: "★" },
-];
+const RESULT_META: Record<
+  AtBatResult,
+  { title: string; color: string; options: { label: string; abbr: string }[] }
+> = {
+  Hit: {
+    title: "What kind of hit?",
+    color: "#16a34a",
+    options: [
+      { label: "Single", abbr: "1B" },
+      { label: "Double", abbr: "2B" },
+      { label: "Triple", abbr: "3B" },
+      { label: "Home Run", abbr: "HR" },
+    ],
+  },
+  Walk: {
+    title: "How did they get on?",
+    color: "#d97706",
+    options: [
+      { label: "Walk", abbr: "BB" },
+      { label: "Intentional Walk", abbr: "IBB" },
+      { label: "Hit By Pitch", abbr: "HBP" },
+    ],
+  },
+  Out: {
+    title: "How were they out?",
+    color: "#dc2626",
+    options: [
+      { label: "Strikeout", abbr: "K" },
+      { label: "Ground Out", abbr: "GO" },
+      { label: "Fly Out", abbr: "FO" },
+      { label: "Line Out", abbr: "LO" },
+      { label: "Pop Out", abbr: "PO" },
+      { label: "Double Play", abbr: "DP" },
+      { label: "Fielder's Choice", abbr: "FC" },
+    ],
+  },
+};
 
-function HitTypePicker({
-  visible,
+function SubTypePicker({
+  result,
   onSelect,
   onCancel,
 }: {
-  visible: boolean;
-  onSelect: (ht: HitType) => void;
+  result: AtBatResult | null;
+  onSelect: (st: SubType) => void;
   onCancel: () => void;
 }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
 
+  if (!result) return null;
+  const meta = RESULT_META[result];
+
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="slide"
-      onRequestClose={onCancel}
-    >
+    <Modal visible transparent animationType="slide" onRequestClose={onCancel}>
       <Pressable style={styles.pickerOverlay} onPress={onCancel} />
       <View
         style={[
@@ -64,36 +96,31 @@ function HitTypePicker({
         ]}
       >
         <View style={[styles.handle, { backgroundColor: colors.border }]} />
-        <Text style={[styles.pickerTitle, { color: colors.foreground }]}>
-          What kind of hit?
-        </Text>
-        <View style={styles.hitTypeGrid}>
-          {HIT_TYPES.map(({ type, abbr, icon }) => (
+        <Text style={[styles.pickerTitle, { color: colors.foreground }]}>{meta.title}</Text>
+        <View style={styles.subTypeGrid}>
+          {meta.options.map(({ label, abbr }) => (
             <Pressable
-              key={type}
+              key={label}
               onPress={async () => {
                 await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                onSelect(type);
+                onSelect(label as SubType);
               }}
               style={({ pressed }) => [
-                styles.hitTypeBtn,
+                styles.subTypeBtn,
                 {
-                  backgroundColor: pressed
-                    ? colors.hit + "cc"
-                    : colors.hit,
+                  backgroundColor: pressed ? meta.color + "cc" : meta.color,
                   opacity: pressed ? 0.85 : 1,
+                  minWidth: result === "Out" ? "30%" : "45%",
                 },
               ]}
             >
-              <Text style={styles.hitTypeAbbr}>{abbr}</Text>
-              <Text style={styles.hitTypeName}>{type}</Text>
+              <Text style={styles.subTypeAbbr}>{abbr}</Text>
+              <Text style={styles.subTypeName}>{label}</Text>
             </Pressable>
           ))}
         </View>
         <Pressable onPress={onCancel} style={styles.cancelBtn}>
-          <Text style={[styles.cancelText, { color: colors.mutedForeground }]}>
-            Cancel
-          </Text>
+          <Text style={[styles.cancelText, { color: colors.mutedForeground }]}>Cancel</Text>
         </Pressable>
       </View>
     </Modal>
@@ -108,7 +135,6 @@ function ContextToggle({
   onChange: (v: AtBatContext) => void;
 }) {
   const colors = useColors();
-  const options: AtBatContext[] = ["Practice", "Game"];
   return (
     <View
       style={[
@@ -116,7 +142,7 @@ function ContextToggle({
         { backgroundColor: colors.card, borderColor: colors.border },
       ]}
     >
-      {options.map((opt) => {
+      {(["Practice", "Game"] as AtBatContext[]).map((opt) => {
         const active = value === opt;
         return (
           <Pressable
@@ -124,9 +150,7 @@ function ContextToggle({
             onPress={() => onChange(opt)}
             style={[
               styles.toggleOption,
-              active && {
-                backgroundColor: opt === "Game" ? colors.hit : colors.walk,
-              },
+              active && { backgroundColor: opt === "Game" ? colors.hit : colors.walk },
             ]}
           >
             <Text
@@ -161,25 +185,20 @@ export default function TrackerScreen() {
   } = useAtBats();
 
   const [adding, setAdding] = useState(false);
-  const [showHitPicker, setShowHitPicker] = useState(false);
+  const [pendingResult, setPendingResult] = useState<AtBatResult | null>(null);
 
   const stats = getStats(currentSeason);
 
   const handleAction = async (result: AtBatResult) => {
     if (adding) return;
-    if (result === "Hit") {
-      setShowHitPicker(true);
-      return;
-    }
-    setAdding(true);
-    await addAtBat(result);
-    setAdding(false);
+    setPendingResult(result);
   };
 
-  const handleHitType = async (ht: HitType) => {
-    setShowHitPicker(false);
+  const handleSubType = async (st: SubType) => {
+    if (!pendingResult) return;
+    setPendingResult(null);
     setAdding(true);
-    await addAtBat("Hit", ht);
+    await addAtBat(pendingResult, st);
     setAdding(false);
   };
 
@@ -193,10 +212,10 @@ export default function TrackerScreen() {
 
   return (
     <>
-      <HitTypePicker
-        visible={showHitPicker}
-        onSelect={handleHitType}
-        onCancel={() => setShowHitPicker(false)}
+      <SubTypePicker
+        result={pendingResult}
+        onSelect={handleSubType}
+        onCancel={() => setPendingResult(null)}
       />
       <ScrollView
         style={[styles.container, { backgroundColor: colors.background }]}
@@ -207,25 +226,14 @@ export default function TrackerScreen() {
         bounces={false}
       >
         <View style={styles.header}>
-          <Text style={[styles.title, { color: colors.foreground }]}>
-            At Bat
-          </Text>
-          <SeasonPicker
-            seasons={seasons}
-            current={currentSeason}
-            onChange={setCurrentSeason}
-          />
+          <Text style={[styles.title, { color: colors.foreground }]}>At Bat</Text>
+          <SeasonPicker seasons={seasons} current={currentSeason} onChange={setCurrentSeason} />
         </View>
 
         <ContextToggle value={currentContext} onChange={setCurrentContext} />
 
         <View style={[styles.statsRow, { marginTop: 14 }]}>
-          <StatCard
-            label="Batting Avg"
-            value={formatAvg(stats.avg)}
-            highlight
-            large
-          />
+          <StatCard label="Batting Avg" value={formatAvg(stats.avg)} highlight large />
         </View>
 
         <View style={styles.statsRow}>
@@ -239,23 +247,11 @@ export default function TrackerScreen() {
             Tap to record
           </Text>
           <View style={styles.buttons}>
-            <ActionButton
-              result="Hit"
-              onPress={handleAction}
-              disabled={adding || loading}
-            />
-            <ActionButton
-              result="Out"
-              onPress={handleAction}
-              disabled={adding || loading}
-            />
+            <ActionButton result="Hit" onPress={handleAction} disabled={adding || loading} />
+            <ActionButton result="Out" onPress={handleAction} disabled={adding || loading} />
           </View>
           <View style={[styles.buttons, { marginTop: 12 }]}>
-            <ActionButton
-              result="Walk"
-              onPress={handleAction}
-              disabled={adding || loading}
-            />
+            <ActionButton result="Walk" onPress={handleAction} disabled={adding || loading} />
           </View>
         </View>
 
@@ -263,12 +259,7 @@ export default function TrackerScreen() {
           <View style={styles.sbSection}>
             <View style={styles.sbRow}>
               <View>
-                <Text
-                  style={[
-                    styles.sectionLabel,
-                    { color: colors.mutedForeground },
-                  ]}
-                >
+                <Text style={[styles.sectionLabel, { color: colors.mutedForeground }]}>
                   Stolen Bases · This Game
                 </Text>
                 <Text style={[styles.sbCount, { color: colors.foreground }]}>
@@ -277,10 +268,7 @@ export default function TrackerScreen() {
               </View>
               <Pressable
                 onPress={handleStolenBase}
-                style={[
-                  styles.sbButton,
-                  { backgroundColor: colors.avgHighlight },
-                ]}
+                style={[styles.sbButton, { backgroundColor: colors.avgHighlight }]}
               >
                 <Text style={styles.sbButtonText}>+ Stolen Base</Text>
               </Pressable>
@@ -301,33 +289,11 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     marginBottom: 14,
   },
-  title: {
-    fontSize: 28,
-    fontFamily: "Inter_700Bold",
-    letterSpacing: -0.5,
-  },
-  toggleWrapper: {
-    flexDirection: "row",
-    borderRadius: 12,
-    borderWidth: 1,
-    overflow: "hidden",
-  },
-  toggleOption: {
-    flex: 1,
-    paddingVertical: 12,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 10,
-  },
-  toggleText: {
-    fontFamily: "Inter_600SemiBold",
-    fontSize: 14,
-  },
-  statsRow: {
-    flexDirection: "row",
-    gap: 10,
-    marginBottom: 10,
-  },
+  title: { fontSize: 28, fontFamily: "Inter_700Bold", letterSpacing: -0.5 },
+  toggleWrapper: { flexDirection: "row", borderRadius: 12, borderWidth: 1, overflow: "hidden" },
+  toggleOption: { flex: 1, paddingVertical: 12, alignItems: "center", justifyContent: "center", borderRadius: 10 },
+  toggleText: { fontFamily: "Inter_600SemiBold", fontSize: 14 },
+  statsRow: { flexDirection: "row", gap: 10, marginBottom: 10 },
   buttonsSection: { marginTop: 20 },
   sectionLabel: {
     fontFamily: "Inter_500Medium",
@@ -338,32 +304,11 @@ const styles = StyleSheet.create({
   },
   buttons: { flexDirection: "row", gap: 10 },
   sbSection: { marginTop: 24 },
-  sbRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  sbCount: {
-    fontFamily: "Inter_700Bold",
-    fontSize: 40,
-    letterSpacing: -1,
-  },
-  sbButton: {
-    borderRadius: 14,
-    paddingHorizontal: 20,
-    paddingVertical: 14,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  sbButtonText: {
-    fontFamily: "Inter_600SemiBold",
-    fontSize: 15,
-    color: "#0f172a",
-  },
-  pickerOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.65)",
-  },
+  sbRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  sbCount: { fontFamily: "Inter_700Bold", fontSize: 40, letterSpacing: -1 },
+  sbButton: { borderRadius: 14, paddingHorizontal: 20, paddingVertical: 14, alignItems: "center", justifyContent: "center" },
+  sbButtonText: { fontFamily: "Inter_600SemiBold", fontSize: 15, color: "#0f172a" },
+  pickerOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.65)" },
   pickerSheet: {
     position: "absolute",
     bottom: 0,
@@ -376,52 +321,19 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     paddingHorizontal: 16,
   },
-  handle: {
-    width: 36,
-    height: 4,
-    borderRadius: 2,
-    alignSelf: "center",
-    marginBottom: 16,
-  },
-  pickerTitle: {
-    fontFamily: "Inter_700Bold",
-    fontSize: 20,
-    textAlign: "center",
-    marginBottom: 20,
-    letterSpacing: -0.3,
-  },
-  hitTypeGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 12,
-    marginBottom: 12,
-  },
-  hitTypeBtn: {
+  handle: { width: 36, height: 4, borderRadius: 2, alignSelf: "center", marginBottom: 16 },
+  pickerTitle: { fontFamily: "Inter_700Bold", fontSize: 20, textAlign: "center", marginBottom: 20, letterSpacing: -0.3 },
+  subTypeGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginBottom: 12, justifyContent: "center" },
+  subTypeBtn: {
     flex: 1,
-    minWidth: "45%",
     borderRadius: 16,
-    paddingVertical: 22,
+    paddingVertical: 18,
     alignItems: "center",
     justifyContent: "center",
     gap: 4,
   },
-  hitTypeAbbr: {
-    fontFamily: "Inter_700Bold",
-    fontSize: 26,
-    color: "#fff",
-    letterSpacing: -0.5,
-  },
-  hitTypeName: {
-    fontFamily: "Inter_500Medium",
-    fontSize: 13,
-    color: "rgba(255,255,255,0.8)",
-  },
-  cancelBtn: {
-    paddingVertical: 14,
-    alignItems: "center",
-  },
-  cancelText: {
-    fontFamily: "Inter_500Medium",
-    fontSize: 15,
-  },
+  subTypeAbbr: { fontFamily: "Inter_700Bold", fontSize: 22, color: "#fff", letterSpacing: -0.5 },
+  subTypeName: { fontFamily: "Inter_500Medium", fontSize: 11, color: "rgba(255,255,255,0.8)" },
+  cancelBtn: { paddingVertical: 14, alignItems: "center" },
+  cancelText: { fontFamily: "Inter_500Medium", fontSize: 15 },
 });

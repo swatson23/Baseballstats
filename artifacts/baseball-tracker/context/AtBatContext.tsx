@@ -9,7 +9,36 @@ import React, {
 
 export type AtBatResult = "Hit" | "Out" | "Walk";
 export type AtBatContext = "Practice" | "Game";
-export type HitType = "Single" | "Double" | "Triple" | "Home Run";
+
+export type HitSubType = "Single" | "Double" | "Triple" | "Home Run";
+export type WalkSubType = "Walk" | "Intentional Walk" | "Hit By Pitch";
+export type OutSubType =
+  | "Strikeout"
+  | "Ground Out"
+  | "Fly Out"
+  | "Line Out"
+  | "Pop Out"
+  | "Double Play"
+  | "Fielder's Choice";
+export type SubType = HitSubType | WalkSubType | OutSubType;
+
+export const HIT_SUB_TYPES: HitSubType[] = ["Single", "Double", "Triple", "Home Run"];
+export const WALK_SUB_TYPES: WalkSubType[] = ["Walk", "Intentional Walk", "Hit By Pitch"];
+export const OUT_SUB_TYPES: OutSubType[] = [
+  "Strikeout",
+  "Ground Out",
+  "Fly Out",
+  "Line Out",
+  "Pop Out",
+  "Double Play",
+  "Fielder's Choice",
+];
+
+export function getSubTypesForResult(result: AtBatResult): SubType[] {
+  if (result === "Hit") return HIT_SUB_TYPES;
+  if (result === "Walk") return WALK_SUB_TYPES;
+  return OUT_SUB_TYPES;
+}
 
 export interface AtBat {
   id: string;
@@ -18,7 +47,9 @@ export interface AtBat {
   game_id?: string;
   context: AtBatContext;
   result: AtBatResult;
-  hit_type?: HitType;
+  sub_type: SubType;
+  /** @deprecated kept for migration only */
+  hit_type?: string;
 }
 
 export interface GameEntry {
@@ -36,6 +67,22 @@ export interface HitBreakdown {
   homeRuns: number;
 }
 
+export interface WalkBreakdown {
+  walks: number;
+  intentionalWalks: number;
+  hitByPitch: number;
+}
+
+export interface OutBreakdown {
+  strikeouts: number;
+  groundOuts: number;
+  flyOuts: number;
+  lineOuts: number;
+  popOuts: number;
+  doublePlays: number;
+  fieldersChoices: number;
+}
+
 export interface ContextSlice {
   hits: number;
   walks: number;
@@ -46,11 +93,12 @@ export interface ContextSlice {
   obp: number;
   slugging: number;
   hitBreakdown: HitBreakdown;
+  walkBreakdown: WalkBreakdown;
+  outBreakdown: OutBreakdown;
 }
 
 export interface SeasonStats {
   season: string;
-  // overall
   hits: number;
   walks: number;
   outs: number;
@@ -60,10 +108,10 @@ export interface SeasonStats {
   obp: number;
   slugging: number;
   hitBreakdown: HitBreakdown;
-  // context slices
+  walkBreakdown: WalkBreakdown;
+  outBreakdown: OutBreakdown;
   practice: ContextSlice;
   game: ContextSlice;
-  // comparison
   improvement: number;
   stolenBases: number;
 }
@@ -77,7 +125,7 @@ interface AtBatContextValue {
   setCurrentContext: (c: AtBatContext) => void;
   currentGameId: string;
   seasons: string[];
-  addAtBat: (result: AtBatResult, hit_type?: HitType) => Promise<void>;
+  addAtBat: (result: AtBatResult, sub_type: SubType) => Promise<void>;
   updateAtBat: (id: string, updates: Partial<AtBat>) => Promise<void>;
   deleteAtBat: (id: string) => Promise<void>;
   resetAll: () => Promise<void>;
@@ -88,7 +136,7 @@ interface AtBatContextValue {
   loading: boolean;
 }
 
-const ATBATS_KEY = "@baseball_at_bats_v2";
+const ATBATS_KEY = "@baseball_at_bats_v3";
 const GAMES_KEY = "@baseball_games_v1";
 const SEASON_KEY = "@baseball_current_season";
 const CONTEXT_KEY = "@baseball_current_context";
@@ -104,35 +152,67 @@ function generateId(): string {
   return Date.now().toString() + Math.random().toString(36).substr(2, 9);
 }
 
-function hitTypeToBase(ht?: HitType): number {
-  if (ht === "Single") return 1;
-  if (ht === "Double") return 2;
-  if (ht === "Triple") return 3;
-  if (ht === "Home Run") return 4;
+function hitSubTypeToBase(st: SubType): number {
+  if (st === "Single") return 1;
+  if (st === "Double") return 2;
+  if (st === "Triple") return 3;
+  if (st === "Home Run") return 4;
   return 1;
 }
 
+function migrateAtBat(raw: any): AtBat {
+  const entry = { ...raw } as any;
+  if (!entry.sub_type && entry.hit_type) {
+    entry.sub_type = entry.hit_type;
+  }
+  if (!entry.sub_type) {
+    if (entry.result === "Hit") entry.sub_type = "Single";
+    else if (entry.result === "Walk") entry.sub_type = "Walk";
+    else entry.sub_type = "Strikeout";
+  }
+  return entry as AtBat;
+}
+
 function sliceStats(entries: AtBat[]): ContextSlice {
-  const hits = entries.filter((e) => e.result === "Hit").length;
-  const walks = entries.filter((e) => e.result === "Walk").length;
-  const outs = entries.filter((e) => e.result === "Out").length;
+  const hitEntries = entries.filter((e) => e.result === "Hit");
+  const walkEntries = entries.filter((e) => e.result === "Walk");
+  const outEntries = entries.filter((e) => e.result === "Out");
+
+  const hits = hitEntries.length;
+  const walks = walkEntries.length;
+  const outs = outEntries.length;
   const atBats = hits + outs;
   const onBase = hits + walks;
   const avg = atBats > 0 ? hits / atBats : 0;
   const obp = atBats + walks > 0 ? onBase / (atBats + walks) : 0;
 
-  const hitEntries = entries.filter((e) => e.result === "Hit");
-  const totalBases = hitEntries.reduce((s, e) => s + hitTypeToBase(e.hit_type), 0);
+  const totalBases = hitEntries.reduce((s, e) => s + hitSubTypeToBase(e.sub_type), 0);
   const slugging = atBats > 0 ? totalBases / atBats : 0;
 
   const hitBreakdown: HitBreakdown = {
-    singles: hitEntries.filter((e) => e.hit_type === "Single").length,
-    doubles: hitEntries.filter((e) => e.hit_type === "Double").length,
-    triples: hitEntries.filter((e) => e.hit_type === "Triple").length,
-    homeRuns: hitEntries.filter((e) => e.hit_type === "Home Run").length,
+    singles: hitEntries.filter((e) => e.sub_type === "Single").length,
+    doubles: hitEntries.filter((e) => e.sub_type === "Double").length,
+    triples: hitEntries.filter((e) => e.sub_type === "Triple").length,
+    homeRuns: hitEntries.filter((e) => e.sub_type === "Home Run").length,
   };
 
-  return { hits, walks, outs, atBats, onBase, avg, obp, slugging, hitBreakdown };
+  const walkBreakdown: WalkBreakdown = {
+    walks: walkEntries.filter((e) => e.sub_type === "Walk").length,
+    intentionalWalks: walkEntries.filter((e) => e.sub_type === "Intentional Walk").length,
+    hitByPitch: walkEntries.filter((e) => e.sub_type === "Hit By Pitch").length,
+  };
+
+  const outBreakdown: OutBreakdown = {
+    strikeouts: outEntries.filter((e) => e.sub_type === "Strikeout").length,
+    groundOuts: outEntries.filter((e) => e.sub_type === "Ground Out").length,
+    flyOuts: outEntries.filter((e) => e.sub_type === "Fly Out").length,
+    lineOuts: outEntries.filter((e) => e.sub_type === "Line Out").length,
+    popOuts: outEntries.filter((e) => e.sub_type === "Pop Out").length,
+    doublePlays: outEntries.filter((e) => e.sub_type === "Double Play").length,
+    fieldersChoices: outEntries.filter((e) => e.sub_type === "Fielder's Choice").length,
+  };
+
+  return { hits, walks, outs, atBats, onBase, avg, obp, slugging, hitBreakdown, walkBreakdown, outBreakdown };
 }
 
 function computeStats(atBats: AtBat[], games: GameEntry[], season?: string): SeasonStats {
@@ -145,14 +225,7 @@ function computeStats(atBats: AtBat[], games: GameEntry[], season?: string): Sea
   const improvement = game.avg - practice.avg;
   const stolenBases = filteredGames.reduce((s, g) => s + g.stolen_bases, 0);
 
-  return {
-    season: season ?? "All Time",
-    ...overall,
-    practice,
-    game,
-    improvement,
-    stolenBases,
-  };
+  return { season: season ?? "All Time", ...overall, practice, game, improvement, stolenBases };
 }
 
 const AtBatCtx = createContext<AtBatContextValue | null>(null);
@@ -168,15 +241,24 @@ export function AtBatProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     async function load() {
       try {
-        const [storedAbs, storedGames, storedSeason, storedCtx, storedGameId] =
-          await Promise.all([
-            AsyncStorage.getItem(ATBATS_KEY),
-            AsyncStorage.getItem(GAMES_KEY),
-            AsyncStorage.getItem(SEASON_KEY),
-            AsyncStorage.getItem(CONTEXT_KEY),
-            AsyncStorage.getItem(GAME_ID_KEY),
-          ]);
-        if (storedAbs) setAtBats(JSON.parse(storedAbs));
+        // Try v3 key first, fall back to v2 for migration
+        let rawAbs = await AsyncStorage.getItem(ATBATS_KEY);
+        if (!rawAbs) {
+          const legacy = await AsyncStorage.getItem("@baseball_at_bats_v2");
+          if (legacy) rawAbs = legacy;
+        }
+        const [storedGames, storedSeason, storedCtx, storedGameId] = await Promise.all([
+          AsyncStorage.getItem(GAMES_KEY),
+          AsyncStorage.getItem(SEASON_KEY),
+          AsyncStorage.getItem(CONTEXT_KEY),
+          AsyncStorage.getItem(GAME_ID_KEY),
+        ]);
+        if (rawAbs) {
+          const parsed: any[] = JSON.parse(rawAbs);
+          const migrated = parsed.map(migrateAtBat);
+          setAtBats(migrated);
+          await AsyncStorage.setItem(ATBATS_KEY, JSON.stringify(migrated));
+        }
         if (storedGames) setGames(JSON.parse(storedGames));
         if (storedSeason) setCurrentSeasonState(storedSeason);
         if (storedCtx) setCurrentContextState(storedCtx as AtBatContext);
@@ -211,7 +293,7 @@ export function AtBatProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const addAtBat = useCallback(
-    async (result: AtBatResult, hit_type?: HitType) => {
+    async (result: AtBatResult, sub_type: SubType) => {
       const entry: AtBat = {
         id: generateId(),
         date: new Date().toISOString(),
@@ -219,7 +301,7 @@ export function AtBatProvider({ children }: { children: React.ReactNode }) {
         game_id: currentContext === "Game" ? currentGameId : undefined,
         context: currentContext,
         result,
-        hit_type: result === "Hit" ? hit_type : undefined,
+        sub_type,
       };
       const updated = [entry, ...atBats];
       setAtBats(updated);
@@ -230,13 +312,7 @@ export function AtBatProvider({ children }: { children: React.ReactNode }) {
 
   const updateAtBat = useCallback(
     async (id: string, updates: Partial<AtBat>) => {
-      const sanitized = { ...updates };
-      if (sanitized.result && sanitized.result !== "Hit") {
-        sanitized.hit_type = undefined;
-      }
-      const updated = atBats.map((e) =>
-        e.id === id ? { ...e, ...sanitized } : e
-      );
+      const updated = atBats.map((e) => (e.id === id ? { ...e, ...updates } : e));
       setAtBats(updated);
       await persistAtBats(updated);
     },
@@ -258,19 +334,19 @@ export function AtBatProvider({ children }: { children: React.ReactNode }) {
     let updated: GameEntry[];
     if (existing) {
       updated = games.map((g) =>
-        g.game_id === currentGameId
-          ? { ...g, stolen_bases: g.stolen_bases + 1 }
-          : g
+        g.game_id === currentGameId ? { ...g, stolen_bases: g.stolen_bases + 1 } : g
       );
     } else {
-      const newEntry: GameEntry = {
-        id: generateId(),
-        date: new Date().toISOString(),
-        season: currentSeason,
-        game_id: currentGameId,
-        stolen_bases: 1,
-      };
-      updated = [newEntry, ...games];
+      updated = [
+        {
+          id: generateId(),
+          date: new Date().toISOString(),
+          season: currentSeason,
+          game_id: currentGameId,
+          stolen_bases: 1,
+        },
+        ...games,
+      ];
     }
     setGames(updated);
     await persistGames(updated);
@@ -282,6 +358,7 @@ export function AtBatProvider({ children }: { children: React.ReactNode }) {
     await Promise.all([
       AsyncStorage.removeItem(ATBATS_KEY),
       AsyncStorage.removeItem(GAMES_KEY),
+      AsyncStorage.removeItem("@baseball_at_bats_v2"),
     ]);
   }, []);
 
@@ -293,10 +370,7 @@ export function AtBatProvider({ children }: { children: React.ReactNode }) {
   const uniqueSeasons: string[] = Array.from(
     new Set([...atBats.map((e) => e.season), ...games.map((g) => g.season)])
   ).sort((a, b) => b.localeCompare(a));
-
-  if (!uniqueSeasons.includes(currentSeason)) {
-    uniqueSeasons.unshift(currentSeason);
-  }
+  if (!uniqueSeasons.includes(currentSeason)) uniqueSeasons.unshift(currentSeason);
 
   const allSeasonStats: SeasonStats[] = Array.from(
     new Set([...atBats.map((e) => e.season), ...games.map((g) => g.season)])

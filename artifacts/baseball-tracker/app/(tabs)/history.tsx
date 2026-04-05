@@ -17,7 +17,8 @@ import {
   AtBat,
   AtBatContext,
   AtBatResult,
-  HitType,
+  SubType,
+  getSubTypesForResult,
   useAtBats,
 } from "@/context/AtBatContext";
 import { useColors } from "@/hooks/useColors";
@@ -31,6 +32,23 @@ const RESULT_COLORS: Record<string, string> = {
 const CONTEXT_COLORS: Record<string, string> = {
   Practice: "#d97706",
   Game: "#16a34a",
+};
+
+const SUB_TYPE_ABBR: Record<string, string> = {
+  Single: "1B",
+  Double: "2B",
+  Triple: "3B",
+  "Home Run": "HR",
+  Walk: "BB",
+  "Intentional Walk": "IBB",
+  "Hit By Pitch": "HBP",
+  Strikeout: "K",
+  "Ground Out": "GO",
+  "Fly Out": "FO",
+  "Line Out": "LO",
+  "Pop Out": "PO",
+  "Double Play": "DP",
+  "Fielder's Choice": "FC",
 };
 
 function formatDate(iso: string): string {
@@ -53,9 +71,7 @@ function toDateInput(iso: string): string {
 
 function toTimeInput(iso: string): string {
   const d = new Date(iso);
-  const h = String(d.getHours()).padStart(2, "0");
-  const min = String(d.getMinutes()).padStart(2, "0");
-  return `${h}:${min}`;
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
 function parseDateTimeInput(dateStr: string, timeStr: string): string {
@@ -114,7 +130,7 @@ function EditModal({
   const { updateAtBat, deleteAtBat } = useAtBats();
 
   const [result, setResult] = useState<AtBatResult>(item.result);
-  const [hitType, setHitType] = useState<HitType | undefined>(item.hit_type);
+  const [subType, setSubType] = useState<SubType>(item.sub_type);
   const [context, setContext] = useState<AtBatContext>(item.context);
   const [season, setSeason] = useState(item.season);
   const [gameId, setGameId] = useState(item.game_id ?? "");
@@ -122,15 +138,23 @@ function EditModal({
   const [timeStr, setTimeStr] = useState(toTimeInput(item.date));
   const [saving, setSaving] = useState(false);
 
+  const validSubTypes = getSubTypesForResult(result);
+  const subTypeColor = RESULT_COLORS[result];
+
+  const handleResultChange = (r: AtBatResult) => {
+    setResult(r);
+    setSubType(getSubTypesForResult(r)[0]);
+  };
+
   const handleSave = async () => {
-    if (result === "Hit" && !hitType) {
-      Alert.alert("Missing Hit Type", "Please select a hit type.");
+    if (!validSubTypes.includes(subType as any)) {
+      Alert.alert("Invalid Sub-Type", "Please select a valid sub-type for this result.");
       return;
     }
     setSaving(true);
     await updateAtBat(item.id, {
       result,
-      hit_type: result === "Hit" ? hitType : undefined,
+      sub_type: subType,
       context,
       season,
       game_id: gameId.trim() || undefined,
@@ -154,23 +178,12 @@ function EditModal({
     ]);
   };
 
-  const handleSetNow = () => {
-    const now = new Date().toISOString();
-    setDateStr(toDateInput(now));
-    setTimeStr(toTimeInput(now));
-  };
-
   const bottomPad = Platform.OS === "web" ? 24 : insets.bottom + 12;
 
   return (
     <Modal visible animationType="slide" transparent onRequestClose={onClose}>
       <Pressable style={styles.editOverlay} onPress={onClose} />
-      <View
-        style={[
-          styles.editSheet,
-          { backgroundColor: colors.background, paddingBottom: bottomPad },
-        ]}
-      >
+      <View style={[styles.editSheet, { backgroundColor: colors.background, paddingBottom: bottomPad }]}>
         <View style={[styles.editHandle, { backgroundColor: colors.border }]} />
 
         <ScrollView
@@ -181,7 +194,7 @@ function EditModal({
         >
           <View style={styles.editHeaderRow}>
             <Text style={[styles.editTitle, { color: colors.foreground }]}>Edit At-Bat</Text>
-            <Pressable onPress={handleDelete} hitSlop={8} style={styles.editDeleteBtn}>
+            <Pressable onPress={handleDelete} hitSlop={8}>
               <Feather name="trash-2" size={18} color={colors.destructive} />
             </Pressable>
           </View>
@@ -194,30 +207,23 @@ function EditModal({
                 label={r}
                 active={result === r}
                 color={RESULT_COLORS[r]}
-                onPress={() => {
-                  setResult(r);
-                  if (r !== "Hit") setHitType(undefined);
-                }}
+                onPress={() => handleResultChange(r)}
               />
             ))}
           </View>
 
-          {result === "Hit" && (
-            <>
-              <Text style={[styles.editSectionLabel, { color: colors.mutedForeground }]}>Hit Type</Text>
-              <View style={styles.chipRow}>
-                {(["Single", "Double", "Triple", "Home Run"] as HitType[]).map((ht) => (
-                  <OptionChip
-                    key={ht}
-                    label={ht}
-                    active={hitType === ht}
-                    color={RESULT_COLORS["Hit"]}
-                    onPress={() => setHitType(ht)}
-                  />
-                ))}
-              </View>
-            </>
-          )}
+          <Text style={[styles.editSectionLabel, { color: colors.mutedForeground }]}>Sub-Type</Text>
+          <View style={styles.chipRow}>
+            {validSubTypes.map((st) => (
+              <OptionChip
+                key={st}
+                label={st}
+                active={subType === st}
+                color={subTypeColor}
+                onPress={() => setSubType(st)}
+              />
+            ))}
+          </View>
 
           <Text style={[styles.editSectionLabel, { color: colors.mutedForeground }]}>Context</Text>
           <View style={styles.chipRow}>
@@ -266,7 +272,11 @@ function EditModal({
               ]}
             />
             <Pressable
-              onPress={handleSetNow}
+              onPress={() => {
+                const now = new Date().toISOString();
+                setDateStr(toDateInput(now));
+                setTimeStr(toTimeInput(now));
+              }}
               style={[styles.nowBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
             >
               <Text style={[styles.nowBtnText, { color: colors.mutedForeground }]}>Now</Text>
@@ -312,6 +322,7 @@ function AtBatRow({ item, onPress }: { item: AtBat; onPress: () => void }) {
   const colors = useColors();
   const resultColor = RESULT_COLORS[item.result] ?? colors.mutedForeground;
   const ctxColor = CONTEXT_COLORS[item.context] ?? colors.mutedForeground;
+  const abbr = item.sub_type ? (SUB_TYPE_ABBR[item.sub_type] ?? item.sub_type) : item.result;
 
   return (
     <Pressable
@@ -322,14 +333,8 @@ function AtBatRow({ item, onPress }: { item: AtBat; onPress: () => void }) {
       ]}
     >
       <View style={[styles.resultBadge, { backgroundColor: resultColor + "22" }]}>
-        <Text style={[styles.resultText, { color: resultColor }]}>{item.result}</Text>
-        {item.hit_type && (
-          <Text style={[styles.hitTypeText, { color: resultColor }]}>
-            {item.hit_type === "Home Run" ? "HR" :
-              item.hit_type === "Single" ? "1B" :
-              item.hit_type === "Double" ? "2B" : "3B"}
-          </Text>
-        )}
+        <Text style={[styles.resultText, { color: resultColor }]}>{abbr}</Text>
+        <Text style={[styles.resultLabel, { color: resultColor + "aa" }]}>{item.result}</Text>
       </View>
       <View style={styles.rowMeta}>
         <View style={styles.rowTopLine}>
@@ -340,8 +345,8 @@ function AtBatRow({ item, onPress }: { item: AtBat; onPress: () => void }) {
             </Text>
           </View>
         </View>
-        <Text style={[styles.rowTime, { color: colors.mutedForeground }]}>
-          {formatTime(item.date)} · {item.season}
+        <Text style={[styles.rowSubDetail, { color: colors.mutedForeground }]}>
+          {item.sub_type} · {formatTime(item.date)} · {item.season}
         </Text>
       </View>
       <Feather name="chevron-right" size={16} color={colors.mutedForeground} />
@@ -360,27 +365,6 @@ export default function HistoryScreen() {
   const topPad = Platform.OS === "web" ? 67 : insets.top;
   const bottomPad = Platform.OS === "web" ? 34 + 84 : insets.bottom + 80;
 
-  const handleReset = () => {
-    Alert.alert(
-      "Reset All Data",
-      "This will permanently delete all at-bats and game data. This cannot be undone.",
-      [
-        { text: "Cancel", style: "cancel" },
-        { text: "Reset", style: "destructive", onPress: resetAll },
-      ]
-    );
-  };
-
-  const handleExport = () => {
-    const header = "id,date,season,game_id,context,result,hit_type";
-    const rows = atBats.map(
-      (e) =>
-        `${e.id},${e.date},${JSON.stringify(e.season)},${e.game_id ?? ""},${e.context},${e.result},${e.hit_type ?? ""}`
-    );
-    const csv = [header, ...rows].join("\n");
-    Alert.alert("Export Data (CSV)", csv.slice(0, 600) + (csv.length > 600 ? "\n..." : ""), [{ text: "OK" }]);
-  };
-
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       {editingItem && (
@@ -391,10 +375,35 @@ export default function HistoryScreen() {
         <View style={styles.topRow}>
           <Text style={[styles.title, { color: colors.foreground }]}>History</Text>
           <View style={styles.topActions}>
-            <Pressable onPress={handleExport} style={styles.iconBtn} hitSlop={8}>
+            <Pressable
+              onPress={() => {
+                const header = "id,date,season,game_id,context,result,sub_type";
+                const rows = atBats.map(
+                  (e) =>
+                    `${e.id},${e.date},${JSON.stringify(e.season)},${e.game_id ?? ""},${e.context},${e.result},${e.sub_type ?? ""}`
+                );
+                const csv = [header, ...rows].join("\n");
+                Alert.alert("Export (CSV)", csv.slice(0, 600) + (csv.length > 600 ? "\n..." : ""), [{ text: "OK" }]);
+              }}
+              style={styles.iconBtn}
+              hitSlop={8}
+            >
               <Feather name="download" size={18} color={colors.mutedForeground} />
             </Pressable>
-            <Pressable onPress={handleReset} style={styles.iconBtn} hitSlop={8}>
+            <Pressable
+              onPress={() =>
+                Alert.alert(
+                  "Reset All Data",
+                  "This will permanently delete all at-bats and game data. This cannot be undone.",
+                  [
+                    { text: "Cancel", style: "cancel" },
+                    { text: "Reset", style: "destructive", onPress: resetAll },
+                  ]
+                )
+              }
+              style={styles.iconBtn}
+              hitSlop={8}
+            >
               <Feather name="trash" size={18} color={colors.destructive} />
             </Pressable>
           </View>
@@ -488,26 +497,25 @@ const styles = StyleSheet.create({
   filterChipText: { fontFamily: "Inter_500Medium", fontSize: 12 },
   list: { paddingTop: 12 },
   row: { flexDirection: "row", alignItems: "center", borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, borderWidth: 1, gap: 12 },
-  resultBadge: { borderRadius: 8, paddingHorizontal: 10, paddingVertical: 5, minWidth: 50, alignItems: "center" },
-  resultText: { fontFamily: "Inter_700Bold", fontSize: 13 },
-  hitTypeText: { fontFamily: "Inter_600SemiBold", fontSize: 11, marginTop: 1 },
+  resultBadge: { borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6, minWidth: 52, alignItems: "center" },
+  resultText: { fontFamily: "Inter_700Bold", fontSize: 14 },
+  resultLabel: { fontFamily: "Inter_400Regular", fontSize: 10, marginTop: 1 },
   rowMeta: { flex: 1, gap: 3 },
   rowTopLine: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   rowDate: { fontFamily: "Inter_500Medium", fontSize: 14 },
-  rowTime: { fontFamily: "Inter_400Regular", fontSize: 12 },
+  rowSubDetail: { fontFamily: "Inter_400Regular", fontSize: 12 },
   ctxPill: { borderRadius: 6, paddingHorizontal: 7, paddingVertical: 2 },
   ctxText: { fontFamily: "Inter_600SemiBold", fontSize: 11 },
   empty: { alignItems: "center", justifyContent: "center", paddingTop: 80, gap: 12 },
   emptyText: { fontFamily: "Inter_500Medium", fontSize: 15 },
 
   editOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.65)" },
-  editSheet: { position: "absolute", bottom: 0, left: 0, right: 0, borderTopLeftRadius: 22, borderTopRightRadius: 22, maxHeight: "90%" },
+  editSheet: { position: "absolute", bottom: 0, left: 0, right: 0, borderTopLeftRadius: 22, borderTopRightRadius: 22, maxHeight: "92%" },
   editHandle: { width: 36, height: 4, borderRadius: 2, alignSelf: "center", marginTop: 12, marginBottom: 4 },
   editScroll: { flexGrow: 0 },
   editContent: { paddingHorizontal: 20, paddingBottom: 8 },
   editHeaderRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingTop: 12, marginBottom: 16 },
   editTitle: { fontFamily: "Inter_700Bold", fontSize: 20 },
-  editDeleteBtn: { padding: 4 },
   editSectionLabel: { fontFamily: "Inter_500Medium", fontSize: 11, textTransform: "uppercase", letterSpacing: 0.8, marginBottom: 8, marginTop: 4 },
   chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 14 },
   chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, borderWidth: 1 },
@@ -516,7 +524,7 @@ const styles = StyleSheet.create({
   textInput: { borderRadius: 10, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 10, fontFamily: "Inter_400Regular", fontSize: 14 },
   dateInput: { flex: 2 },
   timeInput: { flex: 1 },
-  nowBtn: { paddingHorizontal: 12, paddingVertical: 10, borderRadius: 10, borderWidth: 1, alignItems: "center" },
+  nowBtn: { paddingHorizontal: 12, paddingVertical: 10, borderRadius: 10, borderWidth: 1 },
   nowBtnText: { fontFamily: "Inter_500Medium", fontSize: 13 },
   editFooter: { flexDirection: "row", gap: 10, paddingHorizontal: 16, paddingTop: 12, borderTopWidth: 1 },
   footerBtn: { flex: 1, borderRadius: 12, paddingVertical: 14, alignItems: "center", borderWidth: 1 },
