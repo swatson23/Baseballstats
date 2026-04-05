@@ -1,7 +1,7 @@
 import * as Haptics from "expo-haptics";
+import { Feather } from "@expo/vector-icons";
 import React, { useState } from "react";
 import {
-  Dimensions,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -9,7 +9,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  useWindowDimensions,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -67,16 +66,6 @@ const RESULT_META: Record<
   },
 };
 
-// Number of columns per result type
-const RESULT_COLS: Record<AtBatResult, number> = {
-  Hit: 2,
-  Walk: 3,
-  Out: 4,
-};
-
-const PICKER_H_PAD = 16;
-const PICKER_GAP = 8;
-
 function SubTypePicker({
   result,
   onSelect,
@@ -88,14 +77,10 @@ function SubTypePicker({
 }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { width: screenWidth } = useWindowDimensions();
 
   if (!result) return null;
   const meta = RESULT_META[result];
-  const numCols = RESULT_COLS[result];
-  const btnWidth =
-    (screenWidth - PICKER_H_PAD * 2 - PICKER_GAP * (numCols - 1)) / numCols;
-  const bottomPad = Platform.OS === "ios" ? insets.bottom + 12 : 24;
+  const bottomPad = Platform.OS === "ios" ? insets.bottom + 8 : 20;
 
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onCancel}>
@@ -111,10 +96,16 @@ function SubTypePicker({
         ]}
       >
         <View style={[styles.handle, { backgroundColor: colors.border }]} />
-        <Text style={[styles.pickerTitle, { color: colors.foreground }]}>
-          {meta.title}
-        </Text>
-        <View style={styles.subTypeGrid}>
+
+        {/* Colored header strip */}
+        <View style={[styles.pickerHeader, { backgroundColor: meta.color + "22" }]}>
+          <Text style={[styles.pickerTitle, { color: meta.color }]}>
+            {meta.title}
+          </Text>
+        </View>
+
+        {/* Option rows */}
+        <ScrollView bounces={false} showsVerticalScrollIndicator={false}>
           {meta.options.map(({ label, abbr }, idx) => (
             <Pressable
               key={label}
@@ -123,19 +114,43 @@ function SubTypePicker({
                 onSelect(label as SubType);
               }}
               style={({ pressed }) => [
-                styles.subTypeBtn,
+                styles.optionRow,
                 {
-                  width: btnWidth,
-                  backgroundColor: pressed ? meta.color + "cc" : meta.color,
+                  backgroundColor: pressed
+                    ? meta.color + "18"
+                    : "transparent",
+                  borderBottomColor: colors.border,
+                  borderBottomWidth:
+                    idx < meta.options.length - 1 ? StyleSheet.hairlineWidth : 0,
                 },
               ]}
             >
-              <Text style={styles.subTypeAbbr}>{abbr}</Text>
-              <Text style={styles.subTypeName}>{label}</Text>
+              {/* Abbreviation badge */}
+              <View
+                style={[
+                  styles.abbrBadge,
+                  { backgroundColor: meta.color },
+                ]}
+              >
+                <Text style={styles.abbrText}>{abbr}</Text>
+              </View>
+
+              {/* Label */}
+              <Text style={[styles.optionLabel, { color: colors.foreground }]}>
+                {label}
+              </Text>
+
+              {/* Arrow */}
+              <Feather name="chevron-right" size={18} color={colors.border} />
             </Pressable>
           ))}
-        </View>
-        <Pressable onPress={onCancel} style={styles.cancelBtn}>
+        </ScrollView>
+
+        {/* Cancel */}
+        <Pressable
+          onPress={onCancel}
+          style={[styles.cancelRow, { borderTopColor: colors.border }]}
+        >
           <Text style={[styles.cancelText, { color: colors.mutedForeground }]}>
             Cancel
           </Text>
@@ -156,30 +171,29 @@ function ContextToggle({
   return (
     <View
       style={[
-        styles.toggleWrapper,
+        styles.segControl,
         { backgroundColor: colors.card, borderColor: colors.border },
       ]}
     >
       {(["Practice", "Game"] as AtBatContext[]).map((opt) => {
         const active = value === opt;
+        const activeColor = opt === "Game" ? colors.hit : colors.walk;
         return (
           <Pressable
             key={opt}
             onPress={() => onChange(opt)}
             style={[
-              styles.toggleOption,
-              active && {
-                backgroundColor: opt === "Game" ? colors.hit : colors.walk,
-              },
+              styles.segment,
+              active && { backgroundColor: activeColor },
             ]}
           >
             <Text
               style={[
-                styles.toggleText,
+                styles.segText,
                 { color: active ? "#fff" : colors.mutedForeground },
               ]}
             >
-              {opt === "Practice" ? "⚙ Practice" : "🏟 Game"}
+              {opt === "Practice" ? "⚙  Practice" : "🏟  Game"}
             </Text>
           </Pressable>
         );
@@ -210,7 +224,6 @@ export default function TrackerScreen() {
   const stats = getStats(currentSeason);
 
   const topPad = insets.top + 16;
-  // Tab bar is absolutely positioned; account for its height + bottom inset
   const bottomPad = insets.bottom + 60;
 
   const handleAction = async (result: AtBatResult) => {
@@ -319,9 +332,7 @@ export default function TrackerScreen() {
                 >
                   Stolen Bases · This Game
                 </Text>
-                <Text
-                  style={[styles.sbCount, { color: colors.foreground }]}
-                >
+                <Text style={[styles.sbCount, { color: colors.foreground }]}>
                   {currentGameStolenBases}
                 </Text>
               </View>
@@ -352,20 +363,24 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   title: { fontSize: 28, fontFamily: "Inter_700Bold", letterSpacing: -0.5 },
-  toggleWrapper: {
+
+  // Segmented control (Practice / Game)
+  segControl: {
     flexDirection: "row",
-    borderRadius: 12,
+    borderRadius: 14,
     borderWidth: 1,
-    overflow: "hidden",
+    padding: 4,
+    gap: 4,
   },
-  toggleOption: {
+  segment: {
     flex: 1,
-    paddingVertical: 13,
+    paddingVertical: 12,
     alignItems: "center",
     justifyContent: "center",
     borderRadius: 10,
   },
-  toggleText: { fontFamily: "Inter_600SemiBold", fontSize: 14 },
+  segText: { fontFamily: "Inter_600SemiBold", fontSize: 14 },
+
   statsSection: { marginTop: 16, gap: 10 },
   statsRow: { flexDirection: "row", gap: 10 },
   buttonsSection: { marginTop: 24 },
@@ -401,7 +416,8 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: "#0f172a",
   },
-  // Picker
+
+  // Picker sheet
   pickerOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.65)" },
   pickerSheet: {
     position: "absolute",
@@ -413,47 +429,59 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderBottomWidth: 0,
     paddingTop: 12,
-    paddingHorizontal: PICKER_H_PAD,
+    maxHeight: "75%",
   },
   handle: {
     width: 36,
     height: 4,
     borderRadius: 2,
     alignSelf: "center",
-    marginBottom: 16,
+    marginBottom: 12,
+  },
+  pickerHeader: {
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    marginBottom: 4,
   },
   pickerTitle: {
     fontFamily: "Inter_700Bold",
-    fontSize: 20,
-    textAlign: "center",
-    marginBottom: 20,
+    fontSize: 18,
     letterSpacing: -0.3,
   },
-  subTypeGrid: {
+
+  // Option rows
+  optionRow: {
     flexDirection: "row",
-    flexWrap: "wrap",
-    gap: PICKER_GAP,
-    marginBottom: 8,
+    alignItems: "center",
+    paddingHorizontal: 20,
+    paddingVertical: 15,
+    gap: 16,
   },
-  subTypeBtn: {
-    borderRadius: 14,
-    paddingVertical: 18,
+  abbrBadge: {
+    width: 46,
+    height: 46,
+    borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
-    gap: 4,
   },
-  subTypeAbbr: {
+  abbrText: {
     fontFamily: "Inter_700Bold",
-    fontSize: 22,
+    fontSize: 15,
     color: "#fff",
-    letterSpacing: -0.5,
+    letterSpacing: -0.3,
   },
-  subTypeName: {
+  optionLabel: {
+    flex: 1,
     fontFamily: "Inter_500Medium",
-    fontSize: 11,
-    color: "rgba(255,255,255,0.8)",
-    textAlign: "center",
+    fontSize: 17,
   },
-  cancelBtn: { paddingVertical: 16, alignItems: "center" },
-  cancelText: { fontFamily: "Inter_500Medium", fontSize: 15 },
+
+  // Cancel
+  cancelRow: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingVertical: 16,
+    alignItems: "center",
+    marginTop: 4,
+  },
+  cancelText: { fontFamily: "Inter_500Medium", fontSize: 16 },
 });

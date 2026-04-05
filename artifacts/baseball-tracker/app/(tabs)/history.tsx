@@ -91,38 +91,135 @@ function parseDateTimeInput(dateStr: string, timeStr: string): string {
   }
 }
 
-function OptionChip({
-  label,
-  active,
-  color,
-  onPress,
+/** Segmented control — equal-width buttons with no wrapping */
+function SegmentedControl<T extends string>({
+  options,
+  value,
+  onChange,
+  colors: colorMap,
 }: {
-  label: string;
-  active: boolean;
-  color?: string;
-  onPress: () => void;
+  options: { label: string; value: T }[];
+  value: T;
+  onChange: (v: T) => void;
+  colors?: Record<string, string>;
 }) {
   const colors = useColors();
   return (
-    <Pressable
-      onPress={onPress}
+    <View
       style={[
-        styles.chip,
-        {
-          backgroundColor: active ? (color ?? colors.primary) : colors.card,
-          borderColor: active ? (color ?? colors.primary) : colors.border,
-        },
+        editStyles.segControl,
+        { backgroundColor: colors.card, borderColor: colors.border },
       ]}
     >
-      <Text
-        style={[
-          styles.chipText,
-          { color: active ? "#fff" : colors.mutedForeground },
-        ]}
-      >
-        {label}
-      </Text>
-    </Pressable>
+      {options.map((opt) => {
+        const active = value === opt.value;
+        const activeColor = colorMap?.[opt.value] ?? colors.primary;
+        return (
+          <Pressable
+            key={opt.value}
+            onPress={() => onChange(opt.value)}
+            style={[
+              editStyles.segment,
+              active && { backgroundColor: activeColor },
+            ]}
+          >
+            <Text
+              style={[
+                editStyles.segText,
+                { color: active ? "#fff" : colors.mutedForeground },
+              ]}
+            >
+              {opt.label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/** Full-width option rows for sub-type selection */
+function SubTypeList({
+  options,
+  value,
+  onChange,
+  accentColor,
+}: {
+  options: SubType[];
+  value: SubType;
+  onChange: (st: SubType) => void;
+  accentColor: string;
+}) {
+  const colors = useColors();
+  return (
+    <View
+      style={[
+        editStyles.subTypeList,
+        { borderColor: colors.border },
+      ]}
+    >
+      {options.map((st, idx) => {
+        const active = value === st;
+        const abbr = SUB_TYPE_ABBR[st] ?? st;
+        return (
+          <Pressable
+            key={st}
+            onPress={() => onChange(st)}
+            style={({ pressed }) => [
+              editStyles.subTypeRow,
+              {
+                backgroundColor: active
+                  ? accentColor + "14"
+                  : pressed
+                  ? colors.accent
+                  : "transparent",
+                borderBottomColor: colors.border,
+                borderBottomWidth:
+                  idx < options.length - 1 ? StyleSheet.hairlineWidth : 0,
+              },
+            ]}
+          >
+            {/* Badge */}
+            <View
+              style={[
+                editStyles.subTypeBadge,
+                {
+                  backgroundColor: active ? accentColor : accentColor + "22",
+                  borderColor: accentColor,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  editStyles.subTypeBadgeText,
+                  { color: active ? "#fff" : accentColor },
+                ]}
+              >
+                {abbr}
+              </Text>
+            </View>
+
+            {/* Name */}
+            <Text
+              style={[
+                editStyles.subTypeLabel,
+                {
+                  color: active ? accentColor : colors.foreground,
+                  fontFamily: active ? "Inter_600SemiBold" : "Inter_400Regular",
+                },
+              ]}
+            >
+              {st}
+            </Text>
+
+            {/* Checkmark */}
+            {active && (
+              <Feather name="check" size={18} color={accentColor} />
+            )}
+          </Pressable>
+        );
+      })}
+    </View>
   );
 }
 
@@ -188,8 +285,7 @@ function EditModal({
     ]);
   };
 
-  const bottomPad =
-    Platform.OS === "ios" ? insets.bottom + 12 : 16;
+  const bottomPad = Platform.OS === "ios" ? insets.bottom + 12 : 16;
 
   return (
     <Modal
@@ -213,7 +309,9 @@ function EditModal({
             },
           ]}
         >
-          <View style={[styles.editHandle, { backgroundColor: colors.border }]} />
+          <View
+            style={[styles.editHandle, { backgroundColor: colors.border }]}
+          />
 
           <ScrollView
             bounces={false}
@@ -221,110 +319,98 @@ function EditModal({
             showsVerticalScrollIndicator={false}
             contentContainerStyle={styles.editContent}
           >
-            {/* Header row */}
+            {/* Header */}
             <View style={styles.editHeaderRow}>
               <Text style={[styles.editTitle, { color: colors.foreground }]}>
                 Edit At-Bat
               </Text>
-              <Pressable onPress={handleDelete} hitSlop={12}>
-                <Feather
-                  name="trash-2"
-                  size={20}
-                  color={colors.destructive}
-                />
+              <Pressable onPress={handleDelete} hitSlop={14}>
+                <Feather name="trash-2" size={20} color={colors.destructive} />
               </Pressable>
             </View>
 
             {/* Result */}
-            <Text
-              style={[
-                styles.editSectionLabel,
-                { color: colors.mutedForeground },
-              ]}
-            >
+            <Text style={[styles.sectionLabel, { color: colors.mutedForeground }]}>
               Result
             </Text>
-            <View style={styles.chipRow}>
-              {(["Hit", "Out", "Walk"] as AtBatResult[]).map((r) => (
-                <OptionChip
-                  key={r}
-                  label={r}
-                  active={result === r}
-                  color={RESULT_COLORS[r]}
-                  onPress={() => handleResultChange(r)}
-                />
-              ))}
-            </View>
-
-            {/* Sub-type */}
-            <Text
-              style={[
-                styles.editSectionLabel,
-                { color: colors.mutedForeground },
+            <SegmentedControl
+              options={[
+                { label: "Hit", value: "Hit" as AtBatResult },
+                { label: "Out", value: "Out" as AtBatResult },
+                { label: "Walk", value: "Walk" as AtBatResult },
               ]}
-            >
+              value={result}
+              onChange={handleResultChange}
+              colors={RESULT_COLORS}
+            />
+
+            {/* Sub-Type */}
+            <Text style={[styles.sectionLabel, { color: colors.mutedForeground }]}>
               Sub-Type
             </Text>
-            <View style={styles.chipRow}>
-              {validSubTypes.map((st) => (
-                <OptionChip
-                  key={st}
-                  label={st}
-                  active={subType === st}
-                  color={subTypeColor}
-                  onPress={() => setSubType(st)}
-                />
-              ))}
-            </View>
+            <SubTypeList
+              options={validSubTypes}
+              value={subType}
+              onChange={setSubType}
+              accentColor={subTypeColor}
+            />
 
             {/* Context */}
-            <Text
-              style={[
-                styles.editSectionLabel,
-                { color: colors.mutedForeground },
-              ]}
-            >
+            <Text style={[styles.sectionLabel, { color: colors.mutedForeground }]}>
               Context
             </Text>
-            <View style={styles.chipRow}>
-              {(["Practice", "Game"] as AtBatContext[]).map((c) => (
-                <OptionChip
-                  key={c}
-                  label={c === "Practice" ? "⚙ Practice" : "🏟 Game"}
-                  active={context === c}
-                  color={CONTEXT_COLORS[c]}
-                  onPress={() => setContext(c)}
-                />
-              ))}
-            </View>
+            <SegmentedControl
+              options={[
+                { label: "⚙  Practice", value: "Practice" as AtBatContext },
+                { label: "🏟  Game", value: "Game" as AtBatContext },
+              ]}
+              value={context}
+              onChange={setContext}
+              colors={CONTEXT_COLORS}
+            />
 
             {/* Season */}
-            <Text
-              style={[
-                styles.editSectionLabel,
-                { color: colors.mutedForeground },
-              ]}
-            >
+            <Text style={[styles.sectionLabel, { color: colors.mutedForeground }]}>
               Season
             </Text>
-            <View style={styles.chipRow}>
-              {seasons.map((s) => (
-                <OptionChip
-                  key={s}
-                  label={s}
-                  active={season === s}
-                  onPress={() => setSeason(s)}
-                />
-              ))}
-            </View>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.seasonRow}
+            >
+              {seasons.map((s) => {
+                const active = season === s;
+                return (
+                  <Pressable
+                    key={s}
+                    onPress={() => setSeason(s)}
+                    style={[
+                      styles.seasonChip,
+                      {
+                        backgroundColor: active ? colors.primary : colors.card,
+                        borderColor: active ? colors.primary : colors.border,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.seasonChipText,
+                        {
+                          color: active
+                            ? colors.primaryForeground
+                            : colors.mutedForeground,
+                        },
+                      ]}
+                    >
+                      {s}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
 
             {/* Date & Time */}
-            <Text
-              style={[
-                styles.editSectionLabel,
-                { color: colors.mutedForeground },
-              ]}
-            >
+            <Text style={[styles.sectionLabel, { color: colors.mutedForeground }]}>
               Date & Time
             </Text>
             <View style={styles.dateRow}>
@@ -368,10 +454,7 @@ function EditModal({
                 }}
                 style={[
                   styles.nowBtn,
-                  {
-                    backgroundColor: colors.card,
-                    borderColor: colors.border,
-                  },
+                  { backgroundColor: colors.card, borderColor: colors.border },
                 ]}
               >
                 <Text
@@ -386,12 +469,7 @@ function EditModal({
             </View>
 
             {/* Game ID */}
-            <Text
-              style={[
-                styles.editSectionLabel,
-                { color: colors.mutedForeground },
-              ]}
-            >
+            <Text style={[styles.sectionLabel, { color: colors.mutedForeground }]}>
               Game ID (optional)
             </Text>
             <TextInput
@@ -410,21 +488,13 @@ function EditModal({
             />
           </ScrollView>
 
-          {/* Footer buttons */}
-          <View
-            style={[
-              styles.editFooter,
-              { borderTopColor: colors.border },
-            ]}
-          >
+          {/* Footer */}
+          <View style={[styles.editFooter, { borderTopColor: colors.border }]}>
             <Pressable
               onPress={onClose}
               style={[
                 styles.footerBtn,
-                {
-                  backgroundColor: colors.card,
-                  borderColor: colors.border,
-                },
+                { backgroundColor: colors.card, borderColor: colors.border },
               ]}
             >
               <Text
@@ -459,13 +529,7 @@ function EditModal({
   );
 }
 
-function AtBatRow({
-  item,
-  onPress,
-}: {
-  item: AtBat;
-  onPress: () => void;
-}) {
+function AtBatRow({ item, onPress }: { item: AtBat; onPress: () => void }) {
   const colors = useColors();
   const resultColor = RESULT_COLORS[item.result] ?? colors.mutedForeground;
   const ctxColor = CONTEXT_COLORS[item.context] ?? colors.mutedForeground;
@@ -484,12 +548,7 @@ function AtBatRow({
         },
       ]}
     >
-      <View
-        style={[
-          styles.resultBadge,
-          { backgroundColor: resultColor + "22" },
-        ]}
-      >
+      <View style={[styles.resultBadge, { backgroundColor: resultColor + "22" }]}>
         <Text style={[styles.resultAbbr, { color: resultColor }]}>{abbr}</Text>
         <Text style={[styles.resultLabel, { color: resultColor + "aa" }]}>
           {item.result}
@@ -497,15 +556,13 @@ function AtBatRow({
       </View>
       <View style={styles.rowMeta}>
         <View style={styles.rowTopLine}>
-          <Text style={[styles.rowDate, { color: colors.foreground }]}>
+          <Text
+            style={[styles.rowDate, { color: colors.foreground }]}
+            numberOfLines={1}
+          >
             {formatDate(item.date)}
           </Text>
-          <View
-            style={[
-              styles.ctxPill,
-              { backgroundColor: ctxColor + "22" },
-            ]}
-          >
+          <View style={[styles.ctxPill, { backgroundColor: ctxColor + "22" }]}>
             <Text style={[styles.ctxText, { color: ctxColor }]}>
               {item.context === "Practice" ? "⚙" : "🏟"} {item.context}
             </Text>
@@ -569,7 +626,6 @@ export default function HistoryScreen() {
             paddingTop: topPad,
             paddingHorizontal: 16,
             backgroundColor: colors.background,
-            borderBottomColor: colors.border,
           },
         ]}
       >
@@ -588,7 +644,11 @@ export default function HistoryScreen() {
                   "This will permanently delete all at-bats and game data. This cannot be undone.",
                   [
                     { text: "Cancel", style: "cancel" },
-                    { text: "Reset", style: "destructive", onPress: resetAll },
+                    {
+                      text: "Reset",
+                      style: "destructive",
+                      onPress: resetAll,
+                    },
                   ]
                 )
               }
@@ -599,68 +659,42 @@ export default function HistoryScreen() {
           </View>
         </View>
 
-        {/* Season filter chips */}
+        {/* Season filter */}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.filterRow}
           style={styles.filterScroll}
         >
-          <Pressable
-            onPress={() => setFilterSeason(null)}
-            style={[
-              styles.filterChip,
-              {
-                backgroundColor:
-                  filterSeason === null ? colors.primary : colors.card,
-                borderColor:
-                  filterSeason === null ? colors.primary : colors.border,
-              },
-            ]}
-          >
-            <Text
-              style={[
-                styles.filterChipText,
-                {
-                  color:
-                    filterSeason === null
-                      ? colors.primaryForeground
-                      : colors.mutedForeground,
-                },
-              ]}
-            >
-              All
-            </Text>
-          </Pressable>
-          {seasons.map((s) => (
-            <Pressable
-              key={s}
-              onPress={() => setFilterSeason(s === filterSeason ? null : s)}
-              style={[
-                styles.filterChip,
-                {
-                  backgroundColor:
-                    filterSeason === s ? colors.primary : colors.card,
-                  borderColor:
-                    filterSeason === s ? colors.primary : colors.border,
-                },
-              ]}
-            >
-              <Text
+          {[null, ...seasons].map((s) => {
+            const active = filterSeason === s;
+            return (
+              <Pressable
+                key={s ?? "all"}
+                onPress={() => setFilterSeason(s)}
                 style={[
-                  styles.filterChipText,
+                  styles.filterChip,
                   {
-                    color:
-                      filterSeason === s
-                        ? colors.primaryForeground
-                        : colors.mutedForeground,
+                    backgroundColor: active ? colors.primary : colors.card,
+                    borderColor: active ? colors.primary : colors.border,
                   },
                 ]}
               >
-                {s}
-              </Text>
-            </Pressable>
-          ))}
+                <Text
+                  style={[
+                    styles.filterChipText,
+                    {
+                      color: active
+                        ? colors.primaryForeground
+                        : colors.mutedForeground,
+                    },
+                  ]}
+                >
+                  {s ?? "All"}
+                </Text>
+              </Pressable>
+            );
+          })}
         </ScrollView>
       </View>
 
@@ -695,9 +729,55 @@ export default function HistoryScreen() {
   );
 }
 
+// ─── Edit modal internal styles ─────────────────────────────────────────────
+
+const editStyles = StyleSheet.create({
+  segControl: {
+    flexDirection: "row",
+    borderRadius: 14,
+    borderWidth: 1,
+    padding: 4,
+    gap: 4,
+    marginBottom: 2,
+  },
+  segment: {
+    flex: 1,
+    paddingVertical: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 10,
+  },
+  segText: { fontFamily: "Inter_600SemiBold", fontSize: 14 },
+  subTypeList: {
+    borderRadius: 12,
+    borderWidth: 1,
+    overflow: "hidden",
+    marginBottom: 2,
+  },
+  subTypeRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+    gap: 14,
+  },
+  subTypeBadge: {
+    width: 42,
+    height: 42,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  subTypeBadgeText: { fontFamily: "Inter_700Bold", fontSize: 13 },
+  subTypeLabel: { flex: 1, fontSize: 16 },
+});
+
+// ─── Screen-level styles ────────────────────────────────────────────────────
+
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  headerArea: { paddingBottom: 12, borderBottomWidth: 0 },
+  headerArea: { paddingBottom: 12 },
   topRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -733,11 +813,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   resultAbbr: { fontFamily: "Inter_700Bold", fontSize: 15 },
-  resultLabel: {
-    fontFamily: "Inter_400Regular",
-    fontSize: 10,
-    marginTop: 1,
-  },
+  resultLabel: { fontFamily: "Inter_400Regular", fontSize: 10, marginTop: 1 },
   rowMeta: { flex: 1, gap: 4, minWidth: 0 },
   rowTopLine: {
     flexDirection: "row",
@@ -747,12 +823,7 @@ const styles = StyleSheet.create({
   },
   rowDate: { fontFamily: "Inter_500Medium", fontSize: 14, flexShrink: 1 },
   rowSubDetail: { fontFamily: "Inter_400Regular", fontSize: 12 },
-  ctxPill: {
-    borderRadius: 6,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    flexShrink: 0,
-  },
+  ctxPill: { borderRadius: 6, paddingHorizontal: 7, paddingVertical: 2, flexShrink: 0 },
   ctxText: { fontFamily: "Inter_600SemiBold", fontSize: 11 },
   empty: {
     alignItems: "center",
@@ -771,12 +842,7 @@ const styles = StyleSheet.create({
     bottom: 0,
     backgroundColor: "rgba(0,0,0,0.65)",
   },
-  editKav: {
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
-  },
+  editKav: { position: "absolute", bottom: 0, left: 0, right: 0 },
   editSheet: {
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
@@ -801,34 +867,28 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     paddingTop: 10,
-    marginBottom: 18,
+    marginBottom: 20,
   },
   editTitle: { fontFamily: "Inter_700Bold", fontSize: 20 },
-  editSectionLabel: {
+  sectionLabel: {
     fontFamily: "Inter_500Medium",
     fontSize: 11,
     textTransform: "uppercase",
     letterSpacing: 0.8,
     marginBottom: 8,
-    marginTop: 6,
+    marginTop: 16,
   },
-  chipRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-    marginBottom: 6,
-  },
-  chip: {
+  seasonRow: { flexDirection: "row", gap: 8, paddingBottom: 4 },
+  seasonChip: {
     paddingHorizontal: 14,
     paddingVertical: 9,
     borderRadius: 20,
     borderWidth: 1,
   },
-  chipText: { fontFamily: "Inter_500Medium", fontSize: 13 },
+  seasonChipText: { fontFamily: "Inter_500Medium", fontSize: 13 },
   dateRow: {
     flexDirection: "row",
     gap: 8,
-    marginBottom: 6,
     alignItems: "center",
   },
   textInput: {
