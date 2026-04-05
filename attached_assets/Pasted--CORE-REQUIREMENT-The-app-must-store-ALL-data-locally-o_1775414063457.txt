@@ -1,0 +1,120 @@
+🎯 CORE REQUIREMENT
+
+The app must store ALL data locally on the user’s device.
+
+⸻
+
+🚫 STRICT PROHIBITIONS
+
+The app MUST NOT:
+	•	Use any cloud database (e.g., Firebase, Supabase, AWS, etc.)
+	•	Send user data to any external server
+	•	Require user accounts or authentication
+	•	Sync data across devices
+	•	Store data outside the device
+
+⸻
+
+✅ REQUIRED STORAGE METHOD
+
+Use one of the following local-only storage options:
+
+Preferred (for web app in Replit):
+	•	Browser Local Storage OR
+	•	IndexedDB
+
+Alternative (if using backend locally):
+	•	SQLite stored locally on the device runtime
+
+⸻
+
+📦 DATA PERSISTENCE
+	•	All user data must persist between sessions
+	•	Data must remain after:
+	•	App is closed
+	•	Browser is refreshed
+	•	Data is only lost if:
+	•	User clears browser/app data
+	•	App is deleted from device
+
+⸻
+
+🔁 BACKUP MODEL
+
+The app must rely on device-level backup systems, such as:
+	•	iOS device backup (iCloud backup handled by OS)
+	•	Android device backup
+
+⸻
+
+IMPORTANT:
+	•	The app itself does NOT implement backup logic
+	•	The app does NOT sync data externally
+	•	The app does NOT manage cloud backups
+
+⸻
+
+📤 OPTIONAL EXPORT FEATURE (RECOMMENDED)
+
+Provide a way for the user to manually export their data:
+
+Export Options:
+	•	JSON file
+	•	CSV file
+
+⸻
+
+Export Behavior:
+	•	User taps “Export Data”
+	•	App generates file
+	•	User can:
+	•	Save locally
+	•	Share via email/text
+
+⸻
+
+📥 OPTIONAL IMPORT FEATURE
+
+Allow user to restore data:
+	•	Upload previously exported JSON file
+	•	Replace or merge existing data
+
+⸻
+
+🔐 PRIVACY BENEFITS (INTENT)
+
+The app must emphasize:
+	•	User data is private
+	•	Data never leaves the device
+	•	No tracking or analytics required
+
+⸻
+
+⚡ PERFORMANCE REQUIREMENTS
+	•	Local reads/writes must be fast (instant updates)
+	•	No loading delays from network calls
+	•	App must function fully offline
+
+⸻
+
+🧠 IMPLEMENTATION GUIDELINES
+
+⸻
+
+If using React:
+	•	Use:
+	•	localStorage for simple implementation
+OR
+	•	IndexedDB for scalable structured data
+
+⸻
+
+Data Handling:
+	•	Store:
+	•	AtBats
+	•	Games
+	•	Stats (can be computed, not stored)
+
+⸻
+
+Structure Example:
