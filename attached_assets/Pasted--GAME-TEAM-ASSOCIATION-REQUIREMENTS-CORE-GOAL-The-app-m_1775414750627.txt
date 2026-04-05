@@ -1,0 +1,320 @@
+🏟 GAME & TEAM ASSOCIATION REQUIREMENTS
+
+⸻
+
+🎯 CORE GOAL
+
+The app must allow every at bat to be:
+	•	Associated with a specific game
+	•	Associated with a specific team (opponent)
+
+This enables:
+	•	Game-level stats
+	•	Opponent-based performance tracking
+
+⸻
+
+🧱 UPDATED DATA MODEL
+
+⸻
+
+Table: Games (UPDATED — REQUIRED)
+
+Each game must be a first-class record.
+
+⸻
+
+Fields:
+	•	id (unique identifier, auto-generated)
+	•	game_id (string, user-friendly identifier, optional)
+	•	date (DATE ONLY — no time)
+	•	season (string, e.g. “2026 Spring”)
+	•	opponent_team (string) ✅ NEW
+	•	stolen_bases (integer, default = 0)
+
+⸻
+
+🚨 DATE REQUIREMENT (IMPORTANT)
+	•	Store date only (YYYY-MM-DD)
+	•	DO NOT store time
+	•	All UI should use date picker (no time picker)
+
+⸻
+
+Table: AtBats (UPDATED)
+
+⸻
+
+Fields (relevant updates):
+	•	id
+	•	date (DATE ONLY — match game date)
+	•	season
+	•	context (Practice / Game)
+	•	result
+	•	sub_type
+
+⸻
+
+NEW FIELD (CRITICAL)
+	•	game_ref (foreign key → Games.id, nullable)
+
+⸻
+
+🔗 RELATIONSHIP RULES
+
+⸻
+
+When context = “Game”:
+	•	game_ref is REQUIRED
+	•	Must link to a valid game record
+
+⸻
+
+When context = “Practice”:
+	•	game_ref must be NULL
+
+⸻
+
+📱 UI REQUIREMENTS
+
+⸻
+
+🏟 GAME CREATION FLOW (NEW)
+
+⸻
+
+User must be able to:
+
+👉 Create a new game before or during tracking
+
+⸻
+
+Game Creation Fields:
+	•	Date (date picker only)
+	•	Opponent Team (text input)
+	•	Season (default current season)
+
+⸻
+
+Save Behavior:
+	•	Create new game record
+	•	Assign unique id
+	•	Make it selectable for AtBats
+
+⸻
+
+🎯 GAME SELECTION (CRITICAL UX)
+
+⸻
+
+When Context = “Game”:
+
+App must require user to:
+
+👉 Select a game before logging at bats
+
+⸻
+
+UI Options:
+	•	Dropdown list of existing games
+OR
+	•	“Select Game” screen
+
+⸻
+
+Must also include:
+
+👉 “+ New Game” option inline
+
+⸻
+
+⚾ AT BAT ENTRY (UPDATED FLOW)
+
+⸻
+
+Step 1:
+
+User selects:
+	•	Practice OR Game
+
+⸻
+
+Step 2 (if Game):
+
+👉 Must select a Game first
+
+⸻
+
+Step 3:
+
+User logs:
+	•	Hit / Walk / Out
+	•	Sub-type
+
+⸻
+
+Step 4:
+
+Save AtBat with:
+	•	game_ref
+	•	date (auto-fill from game date)
+
+⸻
+
+📊 GAME-LEVEL STATS (NEW REQUIREMENT)
+
+⸻
+
+The app must calculate stats per game:
+
+⸻
+
+Per Game:
+	•	Hits
+	•	Walks
+	•	Outs
+	•	At Bats
+	•	Batting Avg
+	•	OBP
+	•	SLG
+	•	Hit breakdown
+	•	Stolen bases
+
+⸻
+
+Display Game Summary Screen
+
+When user taps a game:
+
+Show:
+	•	Opponent Team
+	•	Date
+	•	All stats for that game
+
+⸻
+
+🆚 OPPONENT TEAM TRACKING
+
+⸻
+
+Requirements:
+	•	Track opponent_team per game
+	•	Allow filtering stats by opponent
+
+⸻
+
+Example Use Cases:
+	•	Performance vs specific team
+	•	Identify strengths/weaknesses
+
+⸻
+
+Dashboard Additions:
+
+Optional but preferred:
+	•	“Stats vs Opponent”
+	•	Group stats by opponent team
+
+⸻
+
+📜 HISTORY SCREEN (UPDATED)
+
+⸻
+
+Each AtBat must display:
+	•	Date
+	•	Result
+	•	Sub-type
+	•	Context
+	•	Game (if applicable)
+	•	Opponent Team (if Game)
+
+⸻
+
+✏️ EDITING REQUIREMENTS (UPDATED)
+
+⸻
+
+User must be able to edit:
+	•	Game association
+	•	Opponent team (via game)
+	•	Date (date only)
+
+⸻
+
+Editing Rules:
+
+⸻
+
+If changing Context:
+
+Game → Practice:
+	•	Remove game_ref
+
+⸻
+
+Practice → Game:
+	•	Force user to select a game
+
+⸻
+
+If changing Game:
+	•	Update game_ref
+	•	Update date to match game date
+
+⸻
+
+🏃 STOLEN BASES (UPDATED)
+
+⸻
+
+Behavior:
+	•	Stored at Game level (not AtBat)
+	•	Increment via game
+
+⸻
+
+Display:
+	•	Per game
+	•	Aggregated per season
+
+⸻
+
+📅 SEASON + GAME INTEGRATION
+
+⸻
+
+Requirements:
+	•	Games must belong to a season
+	•	AtBats inherit season from game (if Game context)
+
+⸻
+
+⚡ UX REQUIREMENTS
+
+⸻
+
+	•	Minimal taps during game
+	•	Game selection should persist during session
+	•	Fast switching between games (if needed)
+
+⸻
+
+🧪 VALIDATION RULES
+
+⸻
+
+	•	Cannot log Game AtBat without selecting a game
+	•	Cannot assign Practice AtBat to a game
+	•	Date must always be valid
+	•	Game must exist before linking
+
+⸻
+
+🎯 FINAL GOAL
+
+The app must allow the user to:
+	•	Track performance per game
+	•	Track performance vs specific teams
+	•	Analyze trends across seasons
+	•	Maintain clean, structured data
