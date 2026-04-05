@@ -1,12 +1,15 @@
 import * as Haptics from "expo-haptics";
 import React, { useState } from "react";
 import {
+  Dimensions,
+  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -16,10 +19,7 @@ import { StatCard } from "@/components/StatCard";
 import {
   AtBatContext,
   AtBatResult,
-  HIT_SUB_TYPES,
-  OUT_SUB_TYPES,
   SubType,
-  WALK_SUB_TYPES,
   useAtBats,
 } from "@/context/AtBatContext";
 import { useColors } from "@/hooks/useColors";
@@ -67,6 +67,16 @@ const RESULT_META: Record<
   },
 };
 
+// Number of columns per result type
+const RESULT_COLS: Record<AtBatResult, number> = {
+  Hit: 2,
+  Walk: 3,
+  Out: 4,
+};
+
+const PICKER_H_PAD = 16;
+const PICKER_GAP = 8;
+
 function SubTypePicker({
   result,
   onSelect,
@@ -78,9 +88,14 @@ function SubTypePicker({
 }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
+  const { width: screenWidth } = useWindowDimensions();
 
   if (!result) return null;
   const meta = RESULT_META[result];
+  const numCols = RESULT_COLS[result];
+  const btnWidth =
+    (screenWidth - PICKER_H_PAD * 2 - PICKER_GAP * (numCols - 1)) / numCols;
+  const bottomPad = Platform.OS === "ios" ? insets.bottom + 12 : 24;
 
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onCancel}>
@@ -91,14 +106,16 @@ function SubTypePicker({
           {
             backgroundColor: colors.card,
             borderColor: colors.border,
-            paddingBottom: Platform.OS === "web" ? 24 : insets.bottom + 24,
+            paddingBottom: bottomPad,
           },
         ]}
       >
         <View style={[styles.handle, { backgroundColor: colors.border }]} />
-        <Text style={[styles.pickerTitle, { color: colors.foreground }]}>{meta.title}</Text>
+        <Text style={[styles.pickerTitle, { color: colors.foreground }]}>
+          {meta.title}
+        </Text>
         <View style={styles.subTypeGrid}>
-          {meta.options.map(({ label, abbr }) => (
+          {meta.options.map(({ label, abbr }, idx) => (
             <Pressable
               key={label}
               onPress={async () => {
@@ -108,9 +125,8 @@ function SubTypePicker({
               style={({ pressed }) => [
                 styles.subTypeBtn,
                 {
+                  width: btnWidth,
                   backgroundColor: pressed ? meta.color + "cc" : meta.color,
-                  opacity: pressed ? 0.85 : 1,
-                  minWidth: result === "Out" ? "30%" : "45%",
                 },
               ]}
             >
@@ -120,7 +136,9 @@ function SubTypePicker({
           ))}
         </View>
         <Pressable onPress={onCancel} style={styles.cancelBtn}>
-          <Text style={[styles.cancelText, { color: colors.mutedForeground }]}>Cancel</Text>
+          <Text style={[styles.cancelText, { color: colors.mutedForeground }]}>
+            Cancel
+          </Text>
         </Pressable>
       </View>
     </Modal>
@@ -150,7 +168,9 @@ function ContextToggle({
             onPress={() => onChange(opt)}
             style={[
               styles.toggleOption,
-              active && { backgroundColor: opt === "Game" ? colors.hit : colors.walk },
+              active && {
+                backgroundColor: opt === "Game" ? colors.hit : colors.walk,
+              },
             ]}
           >
             <Text
@@ -189,6 +209,10 @@ export default function TrackerScreen() {
 
   const stats = getStats(currentSeason);
 
+  const topPad = insets.top + 16;
+  // Tab bar is absolutely positioned; account for its height + bottom inset
+  const bottomPad = insets.bottom + 60;
+
   const handleAction = async (result: AtBatResult) => {
     if (adding) return;
     setPendingResult(result);
@@ -207,9 +231,6 @@ export default function TrackerScreen() {
     await addStolenBase();
   };
 
-  const topPad = Platform.OS === "web" ? 67 : insets.top;
-  const bottomPad = Platform.OS === "web" ? 34 + 84 : insets.bottom + 80;
-
   return (
     <>
       <SubTypePicker
@@ -221,54 +242,95 @@ export default function TrackerScreen() {
         style={[styles.container, { backgroundColor: colors.background }]}
         contentContainerStyle={[
           styles.content,
-          { paddingTop: topPad + 16, paddingBottom: bottomPad },
+          { paddingTop: topPad, paddingBottom: bottomPad },
         ]}
-        bounces={false}
+        showsVerticalScrollIndicator={false}
       >
+        {/* Header */}
         <View style={styles.header}>
-          <Text style={[styles.title, { color: colors.foreground }]}>At Bat</Text>
-          <SeasonPicker seasons={seasons} current={currentSeason} onChange={setCurrentSeason} />
+          <Text style={[styles.title, { color: colors.foreground }]}>
+            At Bat
+          </Text>
+          <SeasonPicker
+            seasons={seasons}
+            current={currentSeason}
+            onChange={setCurrentSeason}
+          />
         </View>
 
+        {/* Practice / Game toggle */}
         <ContextToggle value={currentContext} onChange={setCurrentContext} />
 
-        <View style={[styles.statsRow, { marginTop: 14 }]}>
-          <StatCard label="Batting Avg" value={formatAvg(stats.avg)} highlight large />
+        {/* Stats */}
+        <View style={styles.statsSection}>
+          <View style={styles.statsRow}>
+            <StatCard
+              label="Batting Avg"
+              value={formatAvg(stats.avg)}
+              highlight
+              large
+            />
+          </View>
+          <View style={styles.statsRow}>
+            <StatCard label="Hits" value={stats.hits} />
+            <StatCard label="At Bats" value={stats.atBats} />
+            <StatCard label="On Base" value={stats.onBase} />
+          </View>
         </View>
 
-        <View style={styles.statsRow}>
-          <StatCard label="Hits" value={stats.hits} />
-          <StatCard label="At Bats" value={stats.atBats} />
-          <StatCard label="On Base" value={stats.onBase} />
-        </View>
-
+        {/* Action buttons */}
         <View style={styles.buttonsSection}>
-          <Text style={[styles.sectionLabel, { color: colors.mutedForeground }]}>
+          <Text
+            style={[styles.sectionLabel, { color: colors.mutedForeground }]}
+          >
             Tap to record
           </Text>
           <View style={styles.buttons}>
-            <ActionButton result="Hit" onPress={handleAction} disabled={adding || loading} />
-            <ActionButton result="Out" onPress={handleAction} disabled={adding || loading} />
+            <ActionButton
+              result="Hit"
+              onPress={handleAction}
+              disabled={adding || loading}
+            />
+            <ActionButton
+              result="Out"
+              onPress={handleAction}
+              disabled={adding || loading}
+            />
           </View>
-          <View style={[styles.buttons, { marginTop: 12 }]}>
-            <ActionButton result="Walk" onPress={handleAction} disabled={adding || loading} />
+          <View style={[styles.buttons, { marginTop: 10 }]}>
+            <ActionButton
+              result="Walk"
+              onPress={handleAction}
+              disabled={adding || loading}
+            />
           </View>
         </View>
 
+        {/* Stolen bases (game mode only) */}
         {currentContext === "Game" && (
           <View style={styles.sbSection}>
             <View style={styles.sbRow}>
               <View>
-                <Text style={[styles.sectionLabel, { color: colors.mutedForeground }]}>
+                <Text
+                  style={[
+                    styles.sectionLabel,
+                    { color: colors.mutedForeground },
+                  ]}
+                >
                   Stolen Bases · This Game
                 </Text>
-                <Text style={[styles.sbCount, { color: colors.foreground }]}>
+                <Text
+                  style={[styles.sbCount, { color: colors.foreground }]}
+                >
                   {currentGameStolenBases}
                 </Text>
               </View>
               <Pressable
                 onPress={handleStolenBase}
-                style={[styles.sbButton, { backgroundColor: colors.avgHighlight }]}
+                style={[
+                  styles.sbButton,
+                  { backgroundColor: colors.avgHighlight },
+                ]}
               >
                 <Text style={styles.sbButtonText}>+ Stolen Base</Text>
               </Pressable>
@@ -282,58 +344,116 @@ export default function TrackerScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  content: { paddingHorizontal: 16, gap: 0 },
+  content: { paddingHorizontal: 16 },
   header: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: 14,
+    marginBottom: 16,
   },
   title: { fontSize: 28, fontFamily: "Inter_700Bold", letterSpacing: -0.5 },
-  toggleWrapper: { flexDirection: "row", borderRadius: 12, borderWidth: 1, overflow: "hidden" },
-  toggleOption: { flex: 1, paddingVertical: 12, alignItems: "center", justifyContent: "center", borderRadius: 10 },
+  toggleWrapper: {
+    flexDirection: "row",
+    borderRadius: 12,
+    borderWidth: 1,
+    overflow: "hidden",
+  },
+  toggleOption: {
+    flex: 1,
+    paddingVertical: 13,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 10,
+  },
   toggleText: { fontFamily: "Inter_600SemiBold", fontSize: 14 },
-  statsRow: { flexDirection: "row", gap: 10, marginBottom: 10 },
-  buttonsSection: { marginTop: 20 },
+  statsSection: { marginTop: 16, gap: 10 },
+  statsRow: { flexDirection: "row", gap: 10 },
+  buttonsSection: { marginTop: 24 },
   sectionLabel: {
     fontFamily: "Inter_500Medium",
-    fontSize: 12,
+    fontSize: 11,
     textTransform: "uppercase",
     letterSpacing: 1,
     marginBottom: 12,
   },
   buttons: { flexDirection: "row", gap: 10 },
-  sbSection: { marginTop: 24 },
-  sbRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  sbCount: { fontFamily: "Inter_700Bold", fontSize: 40, letterSpacing: -1 },
-  sbButton: { borderRadius: 14, paddingHorizontal: 20, paddingVertical: 14, alignItems: "center", justifyContent: "center" },
-  sbButtonText: { fontFamily: "Inter_600SemiBold", fontSize: 15, color: "#0f172a" },
+  sbSection: { marginTop: 28 },
+  sbRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  sbCount: {
+    fontFamily: "Inter_700Bold",
+    fontSize: 44,
+    letterSpacing: -1,
+    marginTop: 4,
+  },
+  sbButton: {
+    borderRadius: 14,
+    paddingHorizontal: 22,
+    paddingVertical: 16,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  sbButtonText: {
+    fontFamily: "Inter_600SemiBold",
+    fontSize: 15,
+    color: "#0f172a",
+  },
+  // Picker
   pickerOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.65)" },
   pickerSheet: {
     position: "absolute",
     bottom: 0,
     left: 0,
     right: 0,
-    borderTopLeftRadius: 22,
-    borderTopRightRadius: 22,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
     borderWidth: 1,
     borderBottomWidth: 0,
     paddingTop: 12,
-    paddingHorizontal: 16,
+    paddingHorizontal: PICKER_H_PAD,
   },
-  handle: { width: 36, height: 4, borderRadius: 2, alignSelf: "center", marginBottom: 16 },
-  pickerTitle: { fontFamily: "Inter_700Bold", fontSize: 20, textAlign: "center", marginBottom: 20, letterSpacing: -0.3 },
-  subTypeGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginBottom: 12, justifyContent: "center" },
+  handle: {
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+    alignSelf: "center",
+    marginBottom: 16,
+  },
+  pickerTitle: {
+    fontFamily: "Inter_700Bold",
+    fontSize: 20,
+    textAlign: "center",
+    marginBottom: 20,
+    letterSpacing: -0.3,
+  },
+  subTypeGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: PICKER_GAP,
+    marginBottom: 8,
+  },
   subTypeBtn: {
-    flex: 1,
-    borderRadius: 16,
+    borderRadius: 14,
     paddingVertical: 18,
     alignItems: "center",
     justifyContent: "center",
     gap: 4,
   },
-  subTypeAbbr: { fontFamily: "Inter_700Bold", fontSize: 22, color: "#fff", letterSpacing: -0.5 },
-  subTypeName: { fontFamily: "Inter_500Medium", fontSize: 11, color: "rgba(255,255,255,0.8)" },
-  cancelBtn: { paddingVertical: 14, alignItems: "center" },
+  subTypeAbbr: {
+    fontFamily: "Inter_700Bold",
+    fontSize: 22,
+    color: "#fff",
+    letterSpacing: -0.5,
+  },
+  subTypeName: {
+    fontFamily: "Inter_500Medium",
+    fontSize: 11,
+    color: "rgba(255,255,255,0.8)",
+    textAlign: "center",
+  },
+  cancelBtn: { paddingVertical: 16, alignItems: "center" },
   cancelText: { fontFamily: "Inter_500Medium", fontSize: 15 },
 });

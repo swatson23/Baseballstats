@@ -1,6 +1,6 @@
 import * as Haptics from "expo-haptics";
 import React, { useRef } from "react";
-import { Animated, Pressable, StyleSheet, Text } from "react-native";
+import { Animated, Platform, Pressable, StyleSheet, Text, useWindowDimensions } from "react-native";
 import { useColors } from "@/hooks/useColors";
 import { AtBatResult } from "@/context/AtBatContext";
 
@@ -18,12 +18,13 @@ const LABELS: Record<AtBatResult, string> = {
 
 const SUBLABELS: Record<AtBatResult, string> = {
   Hit: "Single · Double · Triple · HR",
-  Out: "Strikeout · Flyout · Groundout",
-  Walk: "BB · HBP",
+  Out: "K · GO · FO · LO · PO · DP · FC",
+  Walk: "BB · IBB · HBP",
 };
 
 export function ActionButton({ result, onPress, disabled }: ActionButtonProps) {
   const colors = useColors();
+  const { height: screenHeight } = useWindowDimensions();
   const scale = useRef(new Animated.Value(1)).current;
 
   const bgColor =
@@ -32,6 +33,9 @@ export function ActionButton({ result, onPress, disabled }: ActionButtonProps) {
       : result === "Out"
       ? colors.out
       : colors.walk;
+
+  // Adaptive vertical padding based on screen height
+  const vertPad = screenHeight < 700 ? 22 : 28;
 
   const handlePressIn = () => {
     Animated.spring(scale, {
@@ -53,7 +57,9 @@ export function ActionButton({ result, onPress, disabled }: ActionButtonProps) {
 
   const handlePress = async () => {
     if (disabled) return;
-    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    if (Platform.OS !== "web") {
+      await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    }
     onPress(result);
   };
 
@@ -66,7 +72,11 @@ export function ActionButton({ result, onPress, disabled }: ActionButtonProps) {
         disabled={disabled}
         style={[
           styles.button,
-          { backgroundColor: bgColor, opacity: disabled ? 0.5 : 1 },
+          {
+            backgroundColor: bgColor,
+            opacity: disabled ? 0.5 : 1,
+            paddingVertical: vertPad,
+          },
         ]}
         accessibilityRole="button"
         accessibilityLabel={LABELS[result]}
@@ -79,17 +89,14 @@ export function ActionButton({ result, onPress, disabled }: ActionButtonProps) {
 }
 
 const styles = StyleSheet.create({
-  wrapper: {
-    flex: 1,
-  },
+  wrapper: { flex: 1 },
   button: {
     borderRadius: 16,
-    paddingVertical: 28,
     alignItems: "center",
     justifyContent: "center",
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
+    shadowOpacity: 0.25,
     shadowRadius: 8,
     elevation: 6,
   },
