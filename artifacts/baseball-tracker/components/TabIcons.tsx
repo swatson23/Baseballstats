@@ -8,9 +8,10 @@ interface IconProps {
 
 export function HomePlateIcon({ color, size = 24 }: IconProps) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Svg width={size} height={size} viewBox="0 0 24 24">
       <Path
         d="M12 3 L20 10 V18 H4 V10 Z"
+        fill="none"
         stroke={color}
         strokeWidth={2}
         strokeLinejoin="round"
@@ -22,17 +23,19 @@ export function HomePlateIcon({ color, size = 24 }: IconProps) {
 
 export function ClockIcon({ color, size = 24 }: IconProps) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Svg width={size} height={size} viewBox="0 0 24 24">
       <Circle
         cx="12"
         cy="12"
         r="9"
+        fill="none"
         stroke={color}
         strokeWidth={2}
         strokeLinecap="round"
       />
       <Path
         d="M12 7v6l4 2"
+        fill="none"
         stroke={color}
         strokeWidth={2}
         strokeLinecap="round"
@@ -44,7 +47,7 @@ export function ClockIcon({ color, size = 24 }: IconProps) {
 
 export function BarChartIcon({ color, size = 24 }: IconProps) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Svg width={size} height={size} viewBox="0 0 24 24">
       <Line
         x1="4"
         y1="20"
@@ -63,13 +66,14 @@ export function BarChartIcon({ color, size = 24 }: IconProps) {
 
 export function ScoreboardIcon({ color, size = 24 }: IconProps) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Svg width={size} height={size} viewBox="0 0 24 24">
       <Rect
         x="3"
         y="5"
         width="18"
         height="14"
         rx="2"
+        fill="none"
         stroke={color}
         strokeWidth={2}
       />

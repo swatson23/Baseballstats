@@ -186,11 +186,11 @@ export function PaywallScreen({ visible, onDismiss, reason }: PaywallProps) {
               styles.ctaBtn,
               {
                 backgroundColor: "#3b82f6",
-                opacity: isPurchasing || !pkg ? 0.7 : pressed ? 0.85 : 1,
+                opacity: isPurchasing ? 0.7 : !pkg ? 0.5 : pressed ? 0.85 : 1,
               },
             ]}
           >
-            {isPurchasing || !pkg ? (
+            {isPurchasing ? (
               <ActivityIndicator color="#fff" />
             ) : (
               <Text style={styles.ctaBtnText}>Start Free Trial</Text>
