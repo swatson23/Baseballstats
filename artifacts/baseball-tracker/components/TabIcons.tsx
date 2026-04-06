@@ -6,20 +6,16 @@ interface IconProps {
   size?: number;
 }
 
-export function DiamondIcon({ color, size = 24 }: IconProps) {
+export function HomePlateIcon({ color, size = 24 }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Path
-        d="M12 2 L22 12 L12 22 L2 12 Z"
+        d="M12 3 L20 10 V18 H4 V10 Z"
         stroke={color}
         strokeWidth={2}
         strokeLinejoin="round"
         strokeLinecap="round"
       />
-      <Circle cx="12" cy="22" r="1.5" fill={color} />
-      <Circle cx="22" cy="12" r="1.5" fill={color} />
-      <Circle cx="12" cy="2" r="1.5" fill={color} />
-      <Circle cx="2" cy="12" r="1.5" fill={color} />
     </Svg>
   );
 }
@@ -65,17 +61,29 @@ export function BarChartIcon({ color, size = 24 }: IconProps) {
   );
 }
 
-export function FieldIcon({ color, size = 24 }: IconProps) {
+export function ScoreboardIcon({ color, size = 24 }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Path
-        d="M12 3 L21 12 L12 21 L3 12 Z"
+      <Rect
+        x="3"
+        y="5"
+        width="18"
+        height="14"
+        rx="2"
         stroke={color}
         strokeWidth={2}
-        strokeLinejoin="round"
+      />
+      <Line
+        x1="3"
+        y1="10"
+        x2="21"
+        y2="10"
+        stroke={color}
+        strokeWidth={2}
         strokeLinecap="round"
       />
-      <Circle cx="12" cy="12" r="2.5" fill={color} />
+      <Circle cx="8" cy="15" r="1.5" fill={color} />
+      <Circle cx="16" cy="15" r="1.5" fill={color} />
     </Svg>
   );
 }

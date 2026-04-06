@@ -8,8 +8,8 @@ import { Platform, StyleSheet, View, useColorScheme } from "react-native";
 import {
   BarChartIcon,
   ClockIcon,
-  DiamondIcon,
-  FieldIcon,
+  HomePlateIcon,
+  ScoreboardIcon,
 } from "@/components/TabIcons";
 import { useColors } from "@/hooks/useColors";
 
@@ -82,7 +82,7 @@ function ClassicTabLayout() {
         name="index"
         options={{
           title: "Tracker",
-          tabBarIcon: ({ color }) => <DiamondIcon color={color} size={24} />,
+          tabBarIcon: ({ color }) => <HomePlateIcon color={color} size={24} />,
         }}
       />
       <Tabs.Screen
@@ -103,7 +103,7 @@ function ClassicTabLayout() {
         name="games"
         options={{
           title: "Games",
-          tabBarIcon: ({ color }) => <FieldIcon color={color} size={24} />,
+          tabBarIcon: ({ color }) => <ScoreboardIcon color={color} size={24} />,
         }}
       />
     </Tabs>
