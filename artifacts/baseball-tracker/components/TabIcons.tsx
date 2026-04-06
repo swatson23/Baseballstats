@@ -1,5 +1,5 @@
 import React from "react";
-import Svg, { Circle, Line, Path, Rect } from "react-native-svg";
+import Svg, { Circle, Path, Rect } from "react-native-svg";
 
 interface IconProps {
   color: string;
@@ -48,11 +48,9 @@ export function ClockIcon({ color, size = 24 }: IconProps) {
 export function BarChartIcon({ color, size = 24 }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
-      <Line
-        x1="4"
-        y1="20"
-        x2="20"
-        y2="20"
+      <Path
+        d="M4 20 H20"
+        fill="none"
         stroke={color}
         strokeWidth={2}
         strokeLinecap="round"
@@ -67,21 +65,12 @@ export function BarChartIcon({ color, size = 24 }: IconProps) {
 export function ScoreboardIcon({ color, size = 24 }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
-      {/* Rounded rectangle drawn as a path — avoids Rect native rendering issues */}
       <Path
-        d="M5 5 h14 a2 2 0 0 1 2 2 v10 a2 2 0 0 1 -2 2 h-14 a2 2 0 0 1 -2 -2 v-10 a2 2 0 0 1 2 -2 z"
+        d="M5 5 h14 a2 2 0 0 1 2 2 v10 a2 2 0 0 1 -2 2 h-14 a2 2 0 0 1 -2 -2 v-10 a2 2 0 0 1 2 -2 z M3 10 L21 10"
         fill="none"
         stroke={color}
         strokeWidth={2}
         strokeLinejoin="round"
-      />
-      <Line
-        x1="3"
-        y1="10"
-        x2="21"
-        y2="10"
-        stroke={color}
-        strokeWidth={2}
         strokeLinecap="round"
       />
       <Circle cx="8" cy="15" r="1.5" fill={color} />
