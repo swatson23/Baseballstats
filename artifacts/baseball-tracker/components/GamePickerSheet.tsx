@@ -83,7 +83,6 @@ export function GamePickerSheet({
             },
           ]}
         >
-          <Feather name="plus" size={18} color="#fff" />
           <Text style={styles.newGameText}>+ New Game</Text>
         </Pressable>
 

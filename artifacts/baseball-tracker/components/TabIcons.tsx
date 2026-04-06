@@ -67,15 +67,13 @@ export function BarChartIcon({ color, size = 24 }: IconProps) {
 export function ScoreboardIcon({ color, size = 24 }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
-      <Rect
-        x="3"
-        y="5"
-        width="18"
-        height="14"
-        rx="2"
+      {/* Rounded rectangle drawn as a path — avoids Rect native rendering issues */}
+      <Path
+        d="M5 5 h14 a2 2 0 0 1 2 2 v10 a2 2 0 0 1 -2 2 h-14 a2 2 0 0 1 -2 -2 v-10 a2 2 0 0 1 2 -2 z"
         fill="none"
         stroke={color}
         strokeWidth={2}
+        strokeLinejoin="round"
       />
       <Line
         x1="3"
