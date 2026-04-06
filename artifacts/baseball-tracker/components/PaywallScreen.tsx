@@ -4,7 +4,6 @@ import {
   ActivityIndicator,
   Linking,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -22,91 +21,6 @@ const FEATURES = [
   { icon: "edit-3", label: "Full history editing" },
 ];
 
-function ConfirmPurchaseModal({
-  visible,
-  price,
-  onConfirm,
-  onCancel,
-}: {
-  visible: boolean;
-  price: string;
-  onConfirm: () => void;
-  onCancel: () => void;
-}) {
-  const colors = useColors();
-  const insets = useSafeAreaInsets();
-  return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
-      <View style={confirmStyles.overlay}>
-        <View
-          style={[
-            confirmStyles.card,
-            { backgroundColor: colors.card, borderColor: colors.border },
-          ]}
-        >
-          <Text style={[confirmStyles.title, { color: colors.foreground }]}>
-            Start Free Trial
-          </Text>
-          <Text style={[confirmStyles.body, { color: colors.mutedForeground }]}>
-            You're about to start a 5-day free trial, then {price}/month via Apple In-App Purchase.
-            Cancel anytime in your Apple ID settings.
-          </Text>
-          <Pressable
-            onPress={onConfirm}
-            style={[confirmStyles.btn, { backgroundColor: "#3b82f6" }]}
-          >
-            <Text style={confirmStyles.btnText}>Confirm</Text>
-          </Pressable>
-          <Pressable onPress={onCancel} style={confirmStyles.cancelLink}>
-            <Text style={[confirmStyles.cancelText, { color: colors.mutedForeground }]}>
-              Cancel
-            </Text>
-          </Pressable>
-        </View>
-      </View>
-    </Modal>
-  );
-}
-
-const confirmStyles = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.7)",
-    alignItems: "center",
-    justifyContent: "center",
-    padding: 24,
-  },
-  card: {
-    borderRadius: 20,
-    borderWidth: 1,
-    padding: 24,
-    width: "100%",
-    maxWidth: 380,
-  },
-  title: {
-    fontFamily: "Inter_700Bold",
-    fontSize: 20,
-    marginBottom: 12,
-    textAlign: "center",
-  },
-  body: {
-    fontFamily: "Inter_400Regular",
-    fontSize: 14,
-    lineHeight: 21,
-    textAlign: "center",
-    marginBottom: 20,
-  },
-  btn: {
-    borderRadius: 14,
-    paddingVertical: 15,
-    alignItems: "center",
-    marginBottom: 12,
-  },
-  btnText: { fontFamily: "Inter_600SemiBold", fontSize: 16, color: "#fff" },
-  cancelLink: { alignItems: "center", paddingVertical: 8 },
-  cancelText: { fontFamily: "Inter_500Medium", fontSize: 15 },
-});
-
 interface PaywallProps {
   visible: boolean;
   onDismiss: () => void;
@@ -117,7 +31,6 @@ export function PaywallScreen({ visible, onDismiss }: PaywallProps) {
   const insets = useSafeAreaInsets();
   const { offerings, purchase, restore, isPurchasing, isRestoring, isSubscribed } =
     useSubscription();
-  const [showConfirm, setShowConfirm] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [restoreMsg, setRestoreMsg] = useState<string | null>(null);
 
@@ -138,7 +51,6 @@ export function PaywallScreen({ visible, onDismiss }: PaywallProps) {
         setErrorMsg(e?.message ?? "Purchase failed. Please try again.");
       }
     }
-    setShowConfirm(false);
   };
 
   const handleRestore = async () => {
@@ -154,12 +66,6 @@ export function PaywallScreen({ visible, onDismiss }: PaywallProps) {
 
   return (
     <>
-      <ConfirmPurchaseModal
-        visible={showConfirm}
-        price={priceString}
-        onConfirm={handlePurchase}
-        onCancel={() => setShowConfirm(false)}
-      />
       <Modal
         visible={visible && !isSubscribed}
         animationType="slide"
@@ -263,14 +169,7 @@ export function PaywallScreen({ visible, onDismiss }: PaywallProps) {
 
           {/* CTA Buttons */}
           <Pressable
-            onPress={() => {
-              if (!pkg) return;
-              if (Platform.OS === "web") {
-                handlePurchase();
-              } else {
-                setShowConfirm(true);
-              }
-            }}
+            onPress={handlePurchase}
             disabled={isPurchasing || !pkg}
             style={({ pressed }) => [
               styles.ctaBtn,
@@ -280,7 +179,7 @@ export function PaywallScreen({ visible, onDismiss }: PaywallProps) {
               },
             ]}
           >
-            {isPurchasing ? (
+            {isPurchasing || !pkg ? (
               <ActivityIndicator color="#fff" />
             ) : (
               <Text style={styles.ctaBtnText}>Start Free Trial</Text>

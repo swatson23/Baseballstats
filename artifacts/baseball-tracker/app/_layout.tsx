@@ -21,7 +21,7 @@ import {
   initializeRevenueCat,
   useSubscription,
 } from "@/lib/revenuecat";
-import { PaywallScreen } from "@/app/paywall";
+import { PaywallScreen } from "@/components/PaywallScreen";
 
 SplashScreen.preventAutoHideAsync();
 
