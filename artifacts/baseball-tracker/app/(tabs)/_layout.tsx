@@ -5,11 +5,11 @@ import { Icon, Label, NativeTabs } from "expo-router/unstable-native-tabs";
 import React from "react";
 import { Platform, StyleSheet, View, useColorScheme } from "react-native";
 
+import { Feather } from "@expo/vector-icons";
 import {
   BarChartIcon,
   ClockIcon,
   HomePlateIcon,
-  ScoreboardIcon,
 } from "@/components/TabIcons";
 import { useColors } from "@/hooks/useColors";
 
@@ -103,7 +103,7 @@ function ClassicTabLayout() {
         name="games"
         options={{
           title: "Games",
-          tabBarIcon: ({ color }) => <ScoreboardIcon color={color} size={24} />,
+          tabBarIcon: ({ color }) => <Feather name="grid" size={22} color={color} />,
         }}
       />
     </Tabs>
