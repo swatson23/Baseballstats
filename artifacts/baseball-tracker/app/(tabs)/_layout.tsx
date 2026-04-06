@@ -2,22 +2,26 @@ import { BlurView } from "expo-blur";
 import { isLiquidGlassAvailable } from "expo-glass-effect";
 import { Tabs } from "expo-router";
 import { Icon, Label, NativeTabs } from "expo-router/unstable-native-tabs";
-import { SymbolView } from "expo-symbols";
-import { Feather } from "@expo/vector-icons";
 import React from "react";
 import { Platform, StyleSheet, View, useColorScheme } from "react-native";
 
+import {
+  BarChartIcon,
+  ClockIcon,
+  DiamondIcon,
+  FieldIcon,
+} from "@/components/TabIcons";
 import { useColors } from "@/hooks/useColors";
 
 function NativeTabLayout() {
   return (
     <NativeTabs>
       <NativeTabs.Trigger name="index">
-        <Icon sf={{ default: "sportscourt", selected: "sportscourt.fill" }} />
+        <Icon sf={{ default: "diamond", selected: "diamond.fill" }} />
         <Label>Tracker</Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="history">
-        <Icon sf={{ default: "list.bullet", selected: "list.bullet.circle.fill" }} />
+        <Icon sf={{ default: "clock", selected: "clock.fill" }} />
         <Label>History</Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="stats">
@@ -25,7 +29,7 @@ function NativeTabLayout() {
         <Label>Stats</Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="games">
-        <Icon sf={{ default: "shield", selected: "shield.fill" }} />
+        <Icon sf={{ default: "field.fill", selected: "field.fill" }} />
         <Label>Games</Label>
       </NativeTabs.Trigger>
     </NativeTabs>
@@ -42,7 +46,7 @@ function ClassicTabLayout() {
   return (
     <Tabs
       screenOptions={{
-        tabBarActiveTintColor: colors.avgHighlight,
+        tabBarActiveTintColor: "#3b82f6",
         tabBarInactiveTintColor: colors.mutedForeground,
         headerShown: false,
         tabBarStyle: {
@@ -78,48 +82,28 @@ function ClassicTabLayout() {
         name="index"
         options={{
           title: "Tracker",
-          tabBarIcon: ({ color }) =>
-            isIOS ? (
-              <SymbolView name="sportscourt" tintColor={color} size={24} />
-            ) : (
-              <Feather name="target" size={22} color={color} />
-            ),
+          tabBarIcon: ({ color }) => <DiamondIcon color={color} size={24} />,
         }}
       />
       <Tabs.Screen
         name="history"
         options={{
           title: "History",
-          tabBarIcon: ({ color }) =>
-            isIOS ? (
-              <SymbolView name="list.bullet" tintColor={color} size={24} />
-            ) : (
-              <Feather name="list" size={22} color={color} />
-            ),
+          tabBarIcon: ({ color }) => <ClockIcon color={color} size={24} />,
         }}
       />
       <Tabs.Screen
         name="stats"
         options={{
           title: "Stats",
-          tabBarIcon: ({ color }) =>
-            isIOS ? (
-              <SymbolView name="chart.bar" tintColor={color} size={24} />
-            ) : (
-              <Feather name="bar-chart-2" size={22} color={color} />
-            ),
+          tabBarIcon: ({ color }) => <BarChartIcon color={color} size={24} />,
         }}
       />
       <Tabs.Screen
         name="games"
         options={{
           title: "Games",
-          tabBarIcon: ({ color }) =>
-            isIOS ? (
-              <SymbolView name="shield" tintColor={color} size={24} />
-            ) : (
-              <Feather name="shield" size={22} color={color} />
-            ),
+          tabBarIcon: ({ color }) => <FieldIcon color={color} size={24} />,
         }}
       />
     </Tabs>
