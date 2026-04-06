@@ -166,11 +166,28 @@ export function PaywallScreen({ visible, onDismiss }: PaywallProps) {
         presentationStyle="fullScreen"
         onRequestClose={onDismiss}
       >
+        <View style={[styles.container, { backgroundColor: colors.background }]}>
+          {/* X close button */}
+          <Pressable
+            onPress={onDismiss}
+            hitSlop={16}
+            style={[
+              styles.closeBtn,
+              {
+                top: insets.top + 12,
+                backgroundColor: colors.card,
+                borderColor: colors.border,
+              },
+            ]}
+          >
+            <Feather name="x" size={18} color={colors.mutedForeground} />
+          </Pressable>
+
         <ScrollView
-          style={[styles.container, { backgroundColor: colors.background }]}
+          style={{ flex: 1 }}
           contentContainerStyle={[
             styles.content,
-            { paddingTop: insets.top + 20, paddingBottom: insets.bottom + 24 },
+            { paddingTop: insets.top + 56, paddingBottom: insets.bottom + 24 },
           ]}
           showsVerticalScrollIndicator={false}
           bounces={false}
@@ -291,13 +308,6 @@ export function PaywallScreen({ visible, onDismiss }: PaywallProps) {
             )}
           </Pressable>
 
-          {/* Maybe later */}
-          <Pressable onPress={onDismiss} style={styles.maybeLater}>
-            <Text style={[styles.maybeLaterText, { color: colors.mutedForeground }]}>
-              View existing data only
-            </Text>
-          </Pressable>
-
           {/* Legal */}
           <View style={styles.legal}>
             <Text style={[styles.legalText, { color: colors.mutedForeground }]}>
@@ -322,6 +332,7 @@ export function PaywallScreen({ visible, onDismiss }: PaywallProps) {
             </View>
           </View>
         </ScrollView>
+        </View>
       </Modal>
     </>
   );
@@ -330,6 +341,17 @@ export function PaywallScreen({ visible, onDismiss }: PaywallProps) {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   content: { paddingHorizontal: 20, gap: 16 },
+  closeBtn: {
+    position: "absolute",
+    right: 16,
+    zIndex: 10,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
 
   header: { alignItems: "center", gap: 10, paddingVertical: 8 },
   iconBadge: {
@@ -406,9 +428,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   restoreBtnText: { fontFamily: "Inter_500Medium", fontSize: 15 },
-
-  maybeLater: { alignItems: "center", paddingVertical: 8 },
-  maybeLaterText: { fontFamily: "Inter_400Regular", fontSize: 14 },
 
   legal: { gap: 8, paddingTop: 4 },
   legalText: { fontFamily: "Inter_400Regular", fontSize: 11, lineHeight: 17, textAlign: "center" },
