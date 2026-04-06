@@ -8,7 +8,7 @@ import {
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { Alert, Platform } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
@@ -30,8 +30,6 @@ const queryClient = new QueryClient();
 try {
   initializeRevenueCat();
 } catch (err: any) {
-  // On web the iOS API key is invalid — this is expected in the web preview.
-  // On device (iOS/Android), this alert would indicate a real configuration issue.
   if (Platform.OS !== "web") {
     Alert.alert("RevenueCat Unavailable", err?.message ?? "Unknown error");
   } else {
@@ -40,22 +38,40 @@ try {
 }
 
 function PaywallGate({ children }: { children: React.ReactNode }) {
-  const { isSubscribed, isLoading, paywallVisible, showPaywall, hidePaywall } = useSubscription();
+  const {
+    isSubscribed,
+    isLoading,
+    paywallVisible,
+    paywallReason,
+    showPaywall,
+    hidePaywall,
+    hasSeenPaywall,
+    markPaywallSeen,
+  } = useSubscription();
   const [initialCheckDone, setInitialCheckDone] = useState(false);
 
   useEffect(() => {
     if (!isLoading && !initialCheckDone) {
       setInitialCheckDone(true);
-      if (!isSubscribed) {
-        showPaywall();
+      if (!isSubscribed && !hasSeenPaywall) {
+        showPaywall("first_launch");
       }
     }
-  }, [isLoading, isSubscribed, initialCheckDone, showPaywall]);
+  }, [isLoading, isSubscribed, initialCheckDone, showPaywall, hasSeenPaywall]);
+
+  const handleDismiss = useCallback(async () => {
+    await markPaywallSeen();
+    hidePaywall();
+  }, [markPaywallSeen, hidePaywall]);
 
   return (
     <>
       {children}
-      <PaywallScreen visible={paywallVisible} onDismiss={hidePaywall} />
+      <PaywallScreen
+        visible={paywallVisible}
+        reason={paywallReason}
+        onDismiss={handleDismiss}
+      />
     </>
   );
 }

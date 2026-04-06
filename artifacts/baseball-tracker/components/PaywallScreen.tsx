@@ -24,9 +24,10 @@ const FEATURES = [
 interface PaywallProps {
   visible: boolean;
   onDismiss: () => void;
+  reason?: "first_launch" | "limit_reached" | "feature_gate";
 }
 
-export function PaywallScreen({ visible, onDismiss }: PaywallProps) {
+export function PaywallScreen({ visible, onDismiss, reason }: PaywallProps) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { offerings, purchase, restore, isPurchasing, isRestoring, isSubscribed } =
@@ -98,6 +99,16 @@ export function PaywallScreen({ visible, onDismiss }: PaywallProps) {
           showsVerticalScrollIndicator={false}
           bounces={false}
         >
+          {/* Limit reached banner */}
+          {reason === "limit_reached" && (
+            <View style={[styles.limitBanner, { backgroundColor: "#f97316" + "22", borderColor: "#f97316" + "55" }]}>
+              <Feather name="lock" size={15} color="#f97316" />
+              <Text style={[styles.limitBannerText, { color: "#f97316" }]}>
+                Free limit reached — 10 at bats used
+              </Text>
+            </View>
+          )}
+
           {/* Header */}
           <View style={styles.header}>
             <View style={[styles.iconBadge, { backgroundColor: "#3b82f6" }]}>
@@ -251,6 +262,17 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+
+  limitBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  limitBannerText: { fontFamily: "Inter_600SemiBold", fontSize: 14, flex: 1 },
 
   header: { alignItems: "center", gap: 10, paddingVertical: 8 },
   iconBadge: {

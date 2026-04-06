@@ -247,7 +247,8 @@ export default function GamesScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { isSubscribed, showPaywall } = useSubscription();
-  const { games, seasons, getGameStats, createGame } = useAtBats();
+  const { atBats, games, seasons, getGameStats, createGame } = useAtBats();
+  const isAtLimit = atBats.length >= 10 && !isSubscribed;
   const [selectedGame, setSelectedGame] = useState<GameEntry | null>(null);
   const [showNewForm, setShowNewForm] = useState(false);
 
@@ -314,7 +315,7 @@ export default function GamesScreen() {
             <Text style={[listStyles.title, { color: colors.foreground }]}>Games</Text>
             <Pressable
               onPress={() => {
-                if (!isSubscribed) { showPaywall(); return; }
+                if (isAtLimit) { showPaywall("feature_gate"); return; }
                 setShowNewForm(true);
               }}
               style={[listStyles.addBtn, { backgroundColor: colors.primary }]}

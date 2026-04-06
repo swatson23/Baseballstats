@@ -642,7 +642,8 @@ export default function HistoryScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { atBats, seasons, resetAll } = useAtBats();
-  const { isSubscribed, showPaywall } = useSubscription();
+  const { isSubscribed, showPaywall, resetLimitFlag } = useSubscription();
+  const isAtLimit = atBats.length >= 10 && !isSubscribed;
   const [filterSeason, setFilterSeason] = useState<string | null>(null);
   const [editingItem, setEditingItem] = useState<AtBat | null>(null);
 
@@ -705,7 +706,10 @@ export default function HistoryScreen() {
                     {
                       text: "Reset",
                       style: "destructive",
-                      onPress: resetAll,
+                      onPress: async () => {
+                        await resetAll();
+                        await resetLimitFlag();
+                      },
                     },
                   ]
                 )
@@ -762,8 +766,8 @@ export default function HistoryScreen() {
           <AtBatRow
             item={item}
             onPress={() => {
-              if (!isSubscribed) {
-                showPaywall();
+              if (isAtLimit) {
+                showPaywall("feature_gate");
                 return;
               }
               setEditingItem(item);

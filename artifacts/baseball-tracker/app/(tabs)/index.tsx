@@ -271,8 +271,9 @@ function SelectGameCard({ onSelect }: { onSelect: () => void }) {
 export default function TrackerScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { isSubscribed, showPaywall } = useSubscription();
+  const { isSubscribed, showPaywall, hasHitLimit, markLimitHit } = useSubscription();
   const {
+    atBats,
     addAtBat,
     getStats,
     currentSeason,
@@ -286,6 +287,8 @@ export default function TrackerScreen() {
     addStolenBaseToGame,
     createGame,
   } = useAtBats();
+
+  const isAtLimit = atBats.length >= 10 && !isSubscribed;
 
   const [adding, setAdding] = useState(false);
   const [pendingResult, setPendingResult] = useState<AtBatResult | null>(null);
@@ -306,8 +309,8 @@ export default function TrackerScreen() {
 
   const handleAction = async (result: AtBatResult) => {
     if (adding) return;
-    if (!isSubscribed) {
-      showPaywall();
+    if (isAtLimit) {
+      showPaywall("feature_gate");
       return;
     }
     if (currentContext === "Game" && !currentGame) {
@@ -328,14 +331,19 @@ export default function TrackerScreen() {
     if (!pendingResult) return;
     setPendingResult(null);
     setAdding(true);
+    const countBefore = atBats.length;
     await addAtBat(pendingResult, st);
     setAdding(false);
+    const newCount = countBefore + 1;
+    if (newCount >= 10 && !isSubscribed && !hasHitLimit) {
+      await markLimitHit();
+    }
   };
 
   const handleStolenBase = async () => {
     if (!currentGame) return;
-    if (!isSubscribed) {
-      showPaywall();
+    if (isAtLimit) {
+      showPaywall("feature_gate");
       return;
     }
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);

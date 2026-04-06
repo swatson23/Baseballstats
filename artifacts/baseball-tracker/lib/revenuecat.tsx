@@ -1,4 +1,5 @@
-import React, { createContext, useCallback, useContext, useState } from "react";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { Platform } from "react-native";
 import Purchases from "react-native-purchases";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -9,14 +10,14 @@ const REVENUECAT_IOS_API_KEY = process.env.EXPO_PUBLIC_REVENUECAT_IOS_API_KEY;
 const REVENUECAT_ANDROID_API_KEY = process.env.EXPO_PUBLIC_REVENUECAT_ANDROID_API_KEY;
 
 export const REVENUECAT_ENTITLEMENT_IDENTIFIER = "premium";
+export const FREE_AT_BAT_LIMIT = 10;
+
+const SEEN_PAYWALL_KEY = "@baseball_has_seen_paywall";
+const HIT_LIMIT_KEY = "@baseball_has_hit_limit";
 
 function getRevenueCatApiKey() {
   if (!REVENUECAT_TEST_API_KEY || !REVENUECAT_IOS_API_KEY || !REVENUECAT_ANDROID_API_KEY) {
     throw new Error("RevenueCat Public API Keys not found");
-  }
-
-  if (!REVENUECAT_ENTITLEMENT_IDENTIFIER) {
-    throw new Error("RevenueCat Entitlement Identifier not provided");
   }
 
   if (
@@ -41,8 +42,30 @@ export function initializeRevenueCat() {
   console.log("Configured RevenueCat");
 }
 
+export type PaywallReason = "first_launch" | "limit_reached" | "feature_gate";
+
 function useSubscriptionContext() {
   const [paywallVisible, setPaywallVisible] = useState(false);
+  const [paywallReason, setPaywallReason] = useState<PaywallReason>("feature_gate");
+
+  const [hasSeenPaywall, setHasSeenPaywallState] = useState(false);
+  const [hasHitLimit, setHasHitLimitState] = useState(false);
+  const [flagsLoaded, setFlagsLoaded] = useState(false);
+
+  useEffect(() => {
+    async function loadFlags() {
+      try {
+        const [seen, hitLimit] = await Promise.all([
+          AsyncStorage.getItem(SEEN_PAYWALL_KEY),
+          AsyncStorage.getItem(HIT_LIMIT_KEY),
+        ]);
+        setHasSeenPaywallState(seen === "true");
+        setHasHitLimitState(hitLimit === "true");
+      } catch (_) {}
+      setFlagsLoaded(true);
+    }
+    loadFlags();
+  }, []);
 
   const customerInfoQuery = useQuery({
     queryKey: ["revenuecat", "customer-info"],
@@ -86,22 +109,57 @@ function useSubscriptionContext() {
     customerInfoQuery.data?.entitlements.active?.[REVENUECAT_ENTITLEMENT_IDENTIFIER] !==
     undefined;
 
-  const showPaywall = useCallback(() => setPaywallVisible(true), []);
-  const hidePaywall = useCallback(() => setPaywallVisible(false), []);
+  const showPaywall = useCallback((reason: PaywallReason = "feature_gate") => {
+    setPaywallReason(reason);
+    setPaywallVisible(true);
+  }, []);
+
+  const hidePaywall = useCallback(() => {
+    setPaywallVisible(false);
+  }, []);
+
+  const markPaywallSeen = useCallback(async () => {
+    setHasSeenPaywallState(true);
+    try {
+      await AsyncStorage.setItem(SEEN_PAYWALL_KEY, "true");
+    } catch (_) {}
+  }, []);
+
+  const markLimitHit = useCallback(async () => {
+    setHasHitLimitState(true);
+    try {
+      await AsyncStorage.setItem(HIT_LIMIT_KEY, "true");
+    } catch (_) {}
+    setPaywallReason("limit_reached");
+    setPaywallVisible(true);
+  }, []);
+
+  const resetLimitFlag = useCallback(async () => {
+    setHasHitLimitState(false);
+    try {
+      await AsyncStorage.removeItem(HIT_LIMIT_KEY);
+    } catch (_) {}
+  }, []);
 
   return {
     customerInfo: customerInfoQuery.data,
     offerings: offeringsQuery.data,
     isSubscribed,
-    isLoading: customerInfoQuery.isLoading || offeringsQuery.isLoading,
+    isLoading: customerInfoQuery.isLoading || offeringsQuery.isLoading || !flagsLoaded,
     purchase: purchaseMutation.mutateAsync,
     restore: restoreMutation.mutateAsync,
     isPurchasing: purchaseMutation.isPending,
     isRestoring: restoreMutation.isPending,
     purchaseError: purchaseMutation.error,
     paywallVisible,
+    paywallReason,
     showPaywall,
     hidePaywall,
+    hasSeenPaywall,
+    hasHitLimit,
+    markPaywallSeen,
+    markLimitHit,
+    resetLimitFlag,
   };
 }
 
