@@ -26,6 +26,7 @@ import {
 import { GameFormModal } from "@/components/GameFormModal";
 import { GamePickerSheet } from "@/components/GamePickerSheet";
 import { useColors } from "@/hooks/useColors";
+import { useSubscription } from "@/lib/revenuecat";
 
 const RESULT_COLORS: Record<string, string> = {
   Hit: "#16a34a",
@@ -641,6 +642,7 @@ export default function HistoryScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { atBats, seasons, resetAll } = useAtBats();
+  const { isSubscribed, showPaywall } = useSubscription();
   const [filterSeason, setFilterSeason] = useState<string | null>(null);
   const [editingItem, setEditingItem] = useState<AtBat | null>(null);
 
@@ -757,7 +759,16 @@ export default function HistoryScreen() {
         data={displayed}
         keyExtractor={(item) => item.id}
         renderItem={({ item }) => (
-          <AtBatRow item={item} onPress={() => setEditingItem(item)} />
+          <AtBatRow
+            item={item}
+            onPress={() => {
+              if (!isSubscribed) {
+                showPaywall();
+                return;
+              }
+              setEditingItem(item);
+            }}
+          />
         )}
         contentContainerStyle={[
           styles.list,

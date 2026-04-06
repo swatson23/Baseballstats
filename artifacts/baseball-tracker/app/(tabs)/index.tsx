@@ -26,6 +26,7 @@ import {
   useAtBats,
 } from "@/context/AtBatContext";
 import { useColors } from "@/hooks/useColors";
+import { useSubscription } from "@/lib/revenuecat";
 
 function formatAvg(avg: number): string {
   if (avg === 0) return ".000";
@@ -270,6 +271,7 @@ function SelectGameCard({ onSelect }: { onSelect: () => void }) {
 export default function TrackerScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
+  const { isSubscribed, showPaywall } = useSubscription();
   const {
     addAtBat,
     getStats,
@@ -304,6 +306,10 @@ export default function TrackerScreen() {
 
   const handleAction = async (result: AtBatResult) => {
     if (adding) return;
+    if (!isSubscribed) {
+      showPaywall();
+      return;
+    }
     if (currentContext === "Game" && !currentGame) {
       Alert.alert(
         "No Game Selected",
@@ -328,6 +334,10 @@ export default function TrackerScreen() {
 
   const handleStolenBase = async () => {
     if (!currentGame) return;
+    if (!isSubscribed) {
+      showPaywall();
+      return;
+    }
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     await addStolenBaseToGame(currentGame.id);
   };

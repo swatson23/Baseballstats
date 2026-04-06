@@ -8,17 +8,51 @@ import {
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
+import { Alert } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { AtBatProvider } from "@/context/AtBatContext";
+import {
+  SubscriptionProvider,
+  initializeRevenueCat,
+  useSubscription,
+} from "@/lib/revenuecat";
+import { PaywallScreen } from "@/app/paywall";
 
 SplashScreen.preventAutoHideAsync();
 
 const queryClient = new QueryClient();
+
+try {
+  initializeRevenueCat();
+} catch (err: any) {
+  Alert.alert("RevenueCat Unavailable", err?.message ?? "Unknown error");
+}
+
+function PaywallGate({ children }: { children: React.ReactNode }) {
+  const { isSubscribed, isLoading, paywallVisible, showPaywall, hidePaywall } = useSubscription();
+  const [initialCheckDone, setInitialCheckDone] = useState(false);
+
+  useEffect(() => {
+    if (!isLoading && !initialCheckDone) {
+      setInitialCheckDone(true);
+      if (!isSubscribed) {
+        showPaywall();
+      }
+    }
+  }, [isLoading, isSubscribed, initialCheckDone, showPaywall]);
+
+  return (
+    <>
+      {children}
+      <PaywallScreen visible={paywallVisible} onDismiss={hidePaywall} />
+    </>
+  );
+}
 
 function RootLayoutNav() {
   return (
@@ -48,13 +82,17 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <ErrorBoundary>
         <QueryClientProvider client={queryClient}>
-          <AtBatProvider>
-            <GestureHandlerRootView>
-              <KeyboardProvider>
-                <RootLayoutNav />
-              </KeyboardProvider>
-            </GestureHandlerRootView>
-          </AtBatProvider>
+          <SubscriptionProvider>
+            <AtBatProvider>
+              <GestureHandlerRootView>
+                <KeyboardProvider>
+                  <PaywallGate>
+                    <RootLayoutNav />
+                  </PaywallGate>
+                </KeyboardProvider>
+              </GestureHandlerRootView>
+            </AtBatProvider>
+          </SubscriptionProvider>
         </QueryClientProvider>
       </ErrorBoundary>
     </SafeAreaProvider>

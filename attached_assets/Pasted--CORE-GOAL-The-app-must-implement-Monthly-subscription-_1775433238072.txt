@@ -1,0 +1,220 @@
+🎯 CORE GOAL
+
+The app must implement:
+	•	Monthly subscription
+	•	5-day free trial
+	•	Payment handled through Apple In-App Purchase only
+
+⸻
+
+🚫 STRICT RULES (MUST FOLLOW)
+
+The app MUST NOT:
+	•	Use Stripe, PayPal, or external payment links
+	•	Mention paying outside the app
+	•	Link to any external checkout page
+
+All payments must go through:
+
+👉 Apple In-App Purchase
+
+⸻
+
+📦 SUBSCRIPTION MODEL
+
+⸻
+
+Product Type
+	•	Auto-renewable subscription
+
+⸻
+
+Plan
+	•	Monthly subscription (e.g. $2.99/month — configurable)
+
+⸻
+
+Free Trial
+	•	Duration: 5 days
+	•	Automatically converts to paid subscription unless canceled
+
+⸻
+
+Subscription Behavior
+	•	User gets full access during trial
+	•	After trial:
+	•	Auto-charge via Apple
+	•	If subscription expires:
+	•	App must restrict premium features
+
+⸻
+
+🔐 ACCESS CONTROL
+
+⸻
+
+Before Subscription
+
+User can:
+	•	Open app
+	•	See limited functionality OR preview mode
+
+⸻
+
+During Trial / Active Subscription
+
+User can:
+	•	Log at bats
+	•	View stats
+	•	Use all features
+
+⸻
+
+After Expiration
+
+User:
+	•	Can view existing data
+	•	Cannot add/edit new data
+
+⸻
+
+📱 UI REQUIREMENTS
+
+⸻
+
+🔓 Paywall Screen (REQUIRED)
+
+Show when:
+	•	App first opens OR
+	•	User tries to use locked features
+
+⸻
+
+Must include:
+	•	App value proposition:
+	•	“Track performance and improve your game”
+	•	Subscription details:
+	•	Price per month
+	•	Trial info:
+	•	“5-day free trial, then $X/month”
+
+⸻
+
+Buttons:
+	•	“Start Free Trial”
+	•	“Restore Purchases”
+
+⸻
+
+⚠️ REQUIRED LEGAL TEXT
+
+Must display:
+	•	Subscription auto-renew notice
+	•	Cancel anytime via Apple settings
+	•	Link to Terms of Service
+	•	Link to Privacy Policy
+
+⸻
+
+🛠 TECH IMPLEMENTATION
+
+⸻
+
+Use Apple Framework
+
+If building native wrapper:
+	•	Use StoreKit (Apple’s purchase framework)
+
+⸻
+
+If Web App Wrapped (IMPORTANT)
+
+Use:
+	•	StoreKit via native bridge (e.g., Capacitor or React Native wrapper)
+
+⸻
+
+Required Features:
+	•	Check subscription status on app launch
+	•	Store entitlement locally
+	•	Refresh receipt with Apple
+
+⸻
+
+🔄 PURCHASE FLOW
+
+⸻
+
+	1.	User taps “Start Free Trial”
+	2.	Apple payment sheet appears
+	3.	User confirms
+	4.	Trial begins immediately
+	5.	App unlocks all features
+
+⸻
+
+🔁 RESTORE PURCHASES
+
+⸻
+
+User must be able to:
+	•	Tap “Restore Purchases”
+	•	Restore subscription if already paid
+
+⸻
+
+🧪 EDGE CASES
+
+⸻
+
+If user cancels trial:
+	•	Access continues until trial ends
+
+⸻
+
+If payment fails:
+	•	Lock premium features
+
+⸻
+
+If offline:
+	•	Use last known subscription state
+
+⸻
+
+📊 FEATURE GATING
+
+⸻
+
+Free Version (Optional)
+
+You can allow:
+	•	Limited entries (e.g., 10 at bats)
+
+⸻
+
+Paid Version
+
+Unlock:
+	•	Unlimited tracking
+	•	Advanced stats (OBP, SLG)
+	•	Game tracking
+	•	History editing
+
+⸻
+
+🎯 FINAL GOAL
+
+The app must:
+	•	Be fully compliant with Apple policies
+	•	Provide seamless subscription experience
+	•	Convert free users into paying subscribers
+
+⸻
+
+💡 PRICING STRATEGY (RECOMMENDED)
+
+Start with:
+	•	$2.99/month
+OR
+	•	$19.99/year (optional later)

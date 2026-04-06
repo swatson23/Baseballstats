@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { GameEntry, GameStats, useAtBats } from "@/context/AtBatContext";
 import { GameFormModal } from "@/components/GameFormModal";
 import { useColors } from "@/hooks/useColors";
+import { useSubscription } from "@/lib/revenuecat";
 
 function fmt(n: number): string {
   return n === 0 ? ".000" : n.toFixed(3).replace("0.", ".");
@@ -245,6 +246,7 @@ function GameDetailSheet({
 export default function GamesScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
+  const { isSubscribed, showPaywall } = useSubscription();
   const { games, seasons, getGameStats, createGame } = useAtBats();
   const [selectedGame, setSelectedGame] = useState<GameEntry | null>(null);
   const [showNewForm, setShowNewForm] = useState(false);
@@ -311,7 +313,10 @@ export default function GamesScreen() {
           <View style={listStyles.headerArea}>
             <Text style={[listStyles.title, { color: colors.foreground }]}>Games</Text>
             <Pressable
-              onPress={() => setShowNewForm(true)}
+              onPress={() => {
+                if (!isSubscribed) { showPaywall(); return; }
+                setShowNewForm(true);
+              }}
               style={[listStyles.addBtn, { backgroundColor: colors.primary }]}
             >
               <Feather name="plus" size={18} color="#fff" />
