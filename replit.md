@@ -51,16 +51,18 @@ See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and pa
 
 ## RevenueCat Setup
 
-- **Project ID**: `projb20a9109` (RevenueCat project "project-MkwrjOue")
-- **App Store App ID**: `appa23513408e`
-- **Play Store App ID**: `app0216f7dbae`
+- **Project ID**: `projd46c0d0e` (RevenueCat project "Baseball stat tracker")
+- **App Store App ID**: `app5974b7fabc`
+- **Play Store App ID**: `app20de660d43`
+- **Test Store App ID**: `appadb79d1330` (auto-created by RevenueCat for the new project)
 - **Entitlement**: `premium`
 - **Offering**: `default` (current)
 - **Package**: `$rc_monthly`
-- **Seed script**: `pnpm --filter @workspace/scripts exec tsx src/seedRevenueCat.ts`
-- **Note**: No test_store app — test store apps can only be auto-created via the RevenueCat dashboard. iOS API key is used as the dev/test key in Expo Go.
+- **Seed script**: `REVENUECAT_API_KEY='sk_...' pnpm --filter @workspace/scripts exec tsx src/seedRevenueCat.ts` (note: must pass key explicitly until shell picks up new secret)
+- **Test store key**: `test_cSiObLzNsPUDNLrVcPe` → stored as `EXPO_PUBLIC_REVENUECAT_TEST_API_KEY`
+- **Note**: In `__DEV__` mode the app uses the test store key, enabling simulated purchases in Expo Go without a real Apple account.
 - **Note**: Web preview will show RC warning (iOS key invalid for web) — this is expected. App works correctly on iOS/Android.
-- **Free trial**: Not testable in the test store; configure in App Store Connect for production. The paywall UI already displays trial text from the package's `introPrice` metadata.
+- **Free trial**: Simulate in test store by opening the app on device via Expo Go. For production, configure the 5-day free trial in App Store Connect.
 
 ## Publishing Checklist (when ready for App Store)
 
