@@ -72,20 +72,16 @@ async function seedRevenueCat() {
 
   if (listProjectsError) throw new Error("Failed to list projects");
 
-  const existingProject = existingProjects.items?.find((p) => p.name === PROJECT_NAME);
+  // Try to find the target project by name first, then fall back to the first available project.
+  // Project creation via API requires an account-level admin key; use the existing project instead.
+  const namedProject = existingProjects.items?.find((p) => p.name === PROJECT_NAME);
+  const firstProject = existingProjects.items?.[0];
+  const resolvedProject = namedProject ?? firstProject;
 
-  if (existingProject) {
-    console.log("Project already exists:", existingProject.id);
-    project = existingProject;
-  } else {
-    const { data: newProject, error: createProjectError } = await createProject({
-      client,
-      body: { name: PROJECT_NAME },
-    });
-    if (createProjectError) throw new Error("Failed to create project");
-    console.log("Created project:", newProject.id);
-    project = newProject;
-  }
+  if (!resolvedProject) throw new Error("No RevenueCat project found. Create a project in the RevenueCat dashboard first.");
+
+  console.log("Using project:", resolvedProject.id, "(name:", resolvedProject.name + ")");
+  project = resolvedProject;
 
   const { data: apps, error: listAppsError } = await listApps({
     client,
@@ -93,19 +89,12 @@ async function seedRevenueCat() {
     query: { limit: 20 },
   });
 
-  if (listAppsError || !apps || apps.items.length === 0) {
-    throw new Error("No apps found");
-  }
+  if (listAppsError) throw new Error("Failed to list apps");
 
-  let app: App | undefined = apps.items.find((a) => a.type === "test_store");
-  let appStoreApp: App | undefined = apps.items.find((a) => a.type === "app_store");
-  let playStoreApp: App | undefined = apps.items.find((a) => a.type === "play_store");
-
-  if (!app) {
-    throw new Error("No app with test store found");
-  } else {
-    console.log("App with test store found:", app.id);
-  }
+  // Note: test_store apps cannot be created via API — they are auto-created by RevenueCat
+  // dashboard when a project is first created. We work with App Store + Play Store apps only.
+  let appStoreApp: App | undefined = apps?.items?.find((a) => a.type === "app_store");
+  let playStoreApp: App | undefined = apps?.items?.find((a) => a.type === "play_store");
 
   if (!appStoreApp) {
     const { data: newApp, error } = await createApp({
@@ -117,7 +106,7 @@ async function seedRevenueCat() {
         app_store: { bundle_id: APP_STORE_BUNDLE_ID },
       },
     });
-    if (error) throw new Error("Failed to create App Store app");
+    if (error) throw new Error("Failed to create App Store app: " + JSON.stringify(error));
     appStoreApp = newApp;
     console.log("Created App Store app:", appStoreApp.id);
   } else {
@@ -134,7 +123,7 @@ async function seedRevenueCat() {
         play_store: { package_name: PLAY_STORE_PACKAGE_NAME },
       },
     });
-    if (error) throw new Error("Failed to create Play Store app");
+    if (error) throw new Error("Failed to create Play Store app: " + JSON.stringify(error));
     playStoreApp = newApp;
     console.log("Created Play Store app:", playStoreApp.id);
   } else {
@@ -152,8 +141,7 @@ async function seedRevenueCat() {
   const ensureProductForApp = async (
     targetApp: App,
     label: string,
-    productIdentifier: string,
-    isTestStore: boolean
+    productIdentifier: string
   ): Promise<Product> => {
     const existingProduct = existingProducts.items?.find(
       (p) => p.store_identifier === productIdentifier && p.app_id === targetApp.id
@@ -171,48 +159,19 @@ async function seedRevenueCat() {
       display_name: PRODUCT_DISPLAY_NAME,
     };
 
-    if (isTestStore) {
-      body.subscription = { duration: PRODUCT_DURATION };
-      body.title = PRODUCT_USER_FACING_TITLE;
-    }
-
     const { data: createdProduct, error } = await createProduct({
       client,
       path: { project_id: project.id },
       body,
     });
 
-    if (error) throw new Error("Failed to create " + label + " product");
+    if (error) throw new Error("Failed to create " + label + " product: " + JSON.stringify(error));
     console.log("Created " + label + " product:", createdProduct.id);
     return createdProduct;
   };
 
-  const testStoreProduct = await ensureProductForApp(app, "Test Store", PRODUCT_IDENTIFIER, true);
-  const appStoreProduct = await ensureProductForApp(appStoreApp, "App Store", PRODUCT_IDENTIFIER, false);
-  const playStoreProduct = await ensureProductForApp(playStoreApp, "Play Store", PLAY_STORE_PRODUCT_IDENTIFIER, false);
-
-  console.log("Adding test store prices for product:", testStoreProduct.id);
-
-  const { data: priceData, error: priceError } = await client.post<TestStorePricesResponse>({
-    url: "/projects/{project_id}/products/{product_id}/test_store_prices",
-    path: { project_id: project.id, product_id: testStoreProduct.id },
-    body: { prices: PRODUCT_PRICES },
-  });
-
-  if (priceError) {
-    if (
-      priceError &&
-      typeof priceError === "object" &&
-      "type" in priceError &&
-      priceError["type"] === "resource_already_exists"
-    ) {
-      console.log("Test store prices already exist for this product");
-    } else {
-      throw new Error("Failed to add test store prices");
-    }
-  } else {
-    console.log("Successfully added test store prices");
-  }
+  const appStoreProduct = await ensureProductForApp(appStoreApp, "App Store", PRODUCT_IDENTIFIER);
+  const playStoreProduct = await ensureProductForApp(playStoreApp, "Play Store", PLAY_STORE_PRODUCT_IDENTIFIER);
 
   let entitlement: Entitlement | undefined;
   const { data: existingEntitlements, error: listEntitlementsError } = await listEntitlements({
@@ -248,7 +207,7 @@ async function seedRevenueCat() {
     client,
     path: { project_id: project.id, entitlement_id: entitlement.id },
     body: {
-      product_ids: [testStoreProduct.id, appStoreProduct.id, playStoreProduct.id],
+      product_ids: [appStoreProduct.id, playStoreProduct.id],
     },
   });
 
@@ -335,7 +294,6 @@ async function seedRevenueCat() {
     path: { project_id: project.id, package_id: pkg.id },
     body: {
       products: [
-        { product_id: testStoreProduct.id, eligibility_criteria: "all" },
         { product_id: appStoreProduct.id, eligibility_criteria: "all" },
         { product_id: playStoreProduct.id, eligibility_criteria: "all" },
       ],
@@ -349,17 +307,11 @@ async function seedRevenueCat() {
     ) {
       console.log("Skipping package attach: package already has incompatible product");
     } else {
-      throw new Error("Failed to attach products to package");
+      throw new Error("Failed to attach products to package: " + JSON.stringify(attachPackageError));
     }
   } else {
     console.log("Attached products to package");
   }
-
-  const { data: testStoreApiKeys, error: testStoreApiKeysError } = await listAppPublicApiKeys({
-    client,
-    path: { project_id: project.id, app_id: app.id },
-  });
-  if (testStoreApiKeysError) throw new Error("Failed to list public API keys for Test Store app");
 
   const { data: appStoreApiKeys, error: appStoreApiKeysError } = await listAppPublicApiKeys({
     client,
@@ -373,42 +325,26 @@ async function seedRevenueCat() {
   });
   if (playStoreApiKeysError) throw new Error("Failed to list public API keys for Play Store app");
 
+  const iosKey = appStoreApiKeys?.items[0]?.key ?? "N/A";
+  const androidKey = playStoreApiKeys?.items[0]?.key ?? "N/A";
+
   console.log("\n====================");
   console.log("RevenueCat setup complete!");
   console.log("Project ID:", project.id);
-  console.log("Test Store App ID:", app.id);
   console.log("App Store App ID:", appStoreApp.id);
   console.log("Play Store App ID:", playStoreApp.id);
+  console.log("App Store Product ID:", appStoreProduct.id);
+  console.log("Play Store Product ID:", playStoreProduct.id);
   console.log("Entitlement Identifier:", ENTITLEMENT_IDENTIFIER);
-  console.log(
-    "Public API Keys - Test Store:",
-    testStoreApiKeys?.items.map((item) => item.key).join(", ") ?? "N/A"
-  );
-  console.log(
-    "Public API Keys - App Store:",
-    appStoreApiKeys?.items.map((item) => item.key).join(", ") ?? "N/A"
-  );
-  console.log(
-    "Public API Keys - Play Store:",
-    playStoreApiKeys?.items.map((item) => item.key).join(", ") ?? "N/A"
-  );
+  console.log("Public API Keys - iOS:", iosKey);
+  console.log("Public API Keys - Android:", androidKey);
   console.log("\nSet these environment variables:");
   console.log("REVENUECAT_PROJECT_ID =", project.id);
-  console.log("REVENUECAT_TEST_STORE_APP_ID =", app.id);
   console.log("REVENUECAT_APPLE_APP_STORE_APP_ID =", appStoreApp.id);
   console.log("REVENUECAT_GOOGLE_PLAY_STORE_APP_ID =", playStoreApp.id);
-  console.log(
-    "EXPO_PUBLIC_REVENUECAT_TEST_API_KEY =",
-    testStoreApiKeys?.items[0]?.key ?? "N/A"
-  );
-  console.log(
-    "EXPO_PUBLIC_REVENUECAT_IOS_API_KEY =",
-    appStoreApiKeys?.items[0]?.key ?? "N/A"
-  );
-  console.log(
-    "EXPO_PUBLIC_REVENUECAT_ANDROID_API_KEY =",
-    playStoreApiKeys?.items[0]?.key ?? "N/A"
-  );
+  console.log("EXPO_PUBLIC_REVENUECAT_TEST_API_KEY =", iosKey, " (iOS key, used in Expo Go / dev mode)");
+  console.log("EXPO_PUBLIC_REVENUECAT_IOS_API_KEY =", iosKey);
+  console.log("EXPO_PUBLIC_REVENUECAT_ANDROID_API_KEY =", androidKey);
   console.log("====================\n");
 }
 

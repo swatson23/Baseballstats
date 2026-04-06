@@ -9,7 +9,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import React, { useEffect, useState } from "react";
-import { Alert } from "react-native";
+import { Alert, Platform } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -30,7 +30,13 @@ const queryClient = new QueryClient();
 try {
   initializeRevenueCat();
 } catch (err: any) {
-  Alert.alert("RevenueCat Unavailable", err?.message ?? "Unknown error");
+  // On web the iOS API key is invalid — this is expected in the web preview.
+  // On device (iOS/Android), this alert would indicate a real configuration issue.
+  if (Platform.OS !== "web") {
+    Alert.alert("RevenueCat Unavailable", err?.message ?? "Unknown error");
+  } else {
+    console.warn("RevenueCat (web preview):", err?.message);
+  }
 }
 
 function PaywallGate({ children }: { children: React.ReactNode }) {
