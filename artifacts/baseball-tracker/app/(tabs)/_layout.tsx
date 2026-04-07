@@ -7,6 +7,7 @@ import { Feather } from "@expo/vector-icons";
 import React from "react";
 import { Platform, StyleSheet, View, useColorScheme } from "react-native";
 
+import { TwoDiamondIcon } from "@/components/TabIcons";
 import { useColors } from "@/hooks/useColors";
 
 function NativeTabLayout() {
@@ -78,12 +79,7 @@ function ClassicTabLayout() {
         name="index"
         options={{
           title: "Tracker",
-          tabBarIcon: ({ color }) =>
-            isIOS ? (
-              <SymbolView name="sportscourt" tintColor={color} size={24} />
-            ) : (
-              <Feather name="target" size={22} color={color} />
-            ),
+          tabBarIcon: ({ color }) => <TwoDiamondIcon color={color} size={24} />,
         }}
       />
       <Tabs.Screen
