@@ -10,21 +10,21 @@ export function TwoDiamondIcon({ color, size = 24 }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
       <Path
-        d="M6 5 L10 9 L6 13 L2 9 Z"
+        d="M12 4 L15 7 L12 10 L9 7 Z"
         fill="none"
         stroke={color}
-        strokeWidth={1.8}
+        strokeWidth={1.5}
         strokeLinejoin="round"
       />
       <Path
-        d="M10 13 L14 17 L10 21 L6 17 Z"
+        d="M9 11 L12 14 L9 17 L6 14 Z"
         fill="none"
         stroke={color}
-        strokeWidth={1.8}
+        strokeWidth={1.5}
         strokeLinejoin="round"
       />
       <Path
-        d="M18 13 L22 17 L18 21 L14 17 Z"
+        d="M15 11 L18 14 L15 17 L12 14 Z"
         fill={color}
       />
     </Svg>
