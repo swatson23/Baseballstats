@@ -1,31 +1,42 @@
 import React from "react";
 import Svg, { Path } from "react-native-svg";
 
+const YELLOW = "#FFC107";
+
 interface IconProps {
   color: string;
+  focused?: boolean;
   size?: number;
 }
 
-export function TwoDiamondIcon({ color, size = 24 }: IconProps) {
+export function TwoDiamondIcon({ color, focused = false, size = 24 }: IconProps) {
+  const activeColor = focused ? YELLOW : color;
+  const outlineColor = focused ? YELLOW : color;
+
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
+      {/* 2nd base — top center, always outlined */}
       <Path
-        d="M6 5 L10 9 L6 13 L2 9 Z"
-        fill="none"
-        stroke={color}
+        d="M12 4 L15 7 L12 10 L9 7 Z"
+        fill={focused ? YELLOW : "none"}
+        stroke={outlineColor}
         strokeWidth={1.8}
         strokeLinejoin="round"
       />
+      {/* 3rd base — bottom left, always outlined */}
       <Path
-        d="M10 13 L14 17 L10 21 L6 17 Z"
-        fill="none"
-        stroke={color}
+        d="M9 11 L12 14 L9 17 L6 14 Z"
+        fill={focused ? YELLOW : "none"}
+        stroke={outlineColor}
         strokeWidth={1.8}
         strokeLinejoin="round"
       />
+      {/* 1st base — bottom right, filled by default */}
       <Path
-        d="M18 13 L22 17 L18 21 L14 17 Z"
-        fill={color}
+        d="M15 11 L18 14 L15 17 L12 14 Z"
+        fill={activeColor}
+        stroke={focused ? YELLOW : "none"}
+        strokeWidth={focused ? 1.8 : 0}
       />
     </Svg>
   );

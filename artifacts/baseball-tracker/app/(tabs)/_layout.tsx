@@ -79,7 +79,9 @@ function ClassicTabLayout() {
         name="index"
         options={{
           title: "Tracker",
-          tabBarIcon: ({ color }) => <TwoDiamondIcon color={color} size={24} />,
+          tabBarIcon: ({ color, focused }) => (
+            <TwoDiamondIcon color={color} focused={focused} size={24} />
+          ),
         }}
       />
       <Tabs.Screen
