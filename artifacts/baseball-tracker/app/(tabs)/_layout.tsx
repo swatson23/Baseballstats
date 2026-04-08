@@ -1,11 +1,9 @@
 import { BlurView } from "expo-blur";
 import { Tabs } from "expo-router";
-import { SymbolView } from "expo-symbols";
-import { Feather } from "@expo/vector-icons";
 import React from "react";
 import { Platform, StyleSheet, View, useColorScheme } from "react-native";
 
-import { TwoDiamondIcon } from "@/components/TabIcons";
+import { TwoDiamondIcon, HistoryIcon, StatsIcon, GamesIcon } from "@/components/TabIcons";
 import { useColors } from "@/hooks/useColors";
 
 function ClassicTabLayout() {
@@ -63,36 +61,27 @@ function ClassicTabLayout() {
         name="history"
         options={{
           title: "History",
-          tabBarIcon: ({ color }) =>
-            isIOS ? (
-              <SymbolView name="list.bullet" tintColor={color} size={24} />
-            ) : (
-              <Feather name="list" size={22} color={color} />
-            ),
+          tabBarIcon: ({ color, focused }) => (
+            <HistoryIcon color={color} focused={focused} size={24} />
+          ),
         }}
       />
       <Tabs.Screen
         name="stats"
         options={{
           title: "Stats",
-          tabBarIcon: ({ color }) =>
-            isIOS ? (
-              <SymbolView name="chart.bar" tintColor={color} size={24} />
-            ) : (
-              <Feather name="bar-chart-2" size={22} color={color} />
-            ),
+          tabBarIcon: ({ color, focused }) => (
+            <StatsIcon color={color} focused={focused} size={24} />
+          ),
         }}
       />
       <Tabs.Screen
         name="games"
         options={{
           title: "Games",
-          tabBarIcon: ({ color }) =>
-            isIOS ? (
-              <SymbolView name="shield" tintColor={color} size={24} />
-            ) : (
-              <Feather name="shield" size={22} color={color} />
-            ),
+          tabBarIcon: ({ color, focused }) => (
+            <GamesIcon color={color} focused={focused} size={24} />
+          ),
         }}
       />
     </Tabs>
