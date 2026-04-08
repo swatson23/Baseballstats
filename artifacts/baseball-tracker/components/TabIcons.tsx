@@ -10,33 +10,29 @@ interface IconProps {
 }
 
 export function TwoDiamondIcon({ color, focused = false, size = 24 }: IconProps) {
-  const activeColor = focused ? YELLOW : color;
-  const outlineColor = focused ? YELLOW : color;
-
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
-      {/* 2nd base — top center, always outlined */}
+      {/* 2nd base — top center */}
       <Path
-        d="M12 4 L15 7 L12 10 L9 7 Z"
+        d="M12 3 L16 7 L12 11 L8 7 Z"
         fill={focused ? YELLOW : "none"}
-        stroke={outlineColor}
-        strokeWidth={1.8}
+        stroke={focused ? YELLOW : color}
+        strokeWidth={1.5}
         strokeLinejoin="round"
       />
-      {/* 3rd base — bottom left, always outlined */}
+      {/* 3rd base — bottom left */}
       <Path
-        d="M9 11 L12 14 L9 17 L6 14 Z"
+        d="M8 13 L12 17 L8 21 L4 17 Z"
         fill={focused ? YELLOW : "none"}
-        stroke={outlineColor}
-        strokeWidth={1.8}
+        stroke={focused ? YELLOW : color}
+        strokeWidth={1.5}
         strokeLinejoin="round"
       />
-      {/* 1st base — bottom right, filled by default */}
+      {/* 1st base — bottom right, filled */}
       <Path
-        d="M15 11 L18 14 L15 17 L12 14 Z"
-        fill={activeColor}
+        d="M16 13 L20 17 L16 21 L12 17 Z"
+        fill={focused ? YELLOW : color}
         stroke={focused ? YELLOW : "none"}
-        strokeWidth={focused ? 1.8 : 0}
       />
     </Svg>
   );
